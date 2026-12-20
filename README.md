@@ -1,125 +1,114 @@
-# Computational Prediction of T-cell Cross-Reactivity
+# Computational prediction of T-cell cross-reactivity
 
-## Overview
+This project screens bacterial proteins for exact sequence matches to human autoimmune T-cell epitopes. It identifies candidates for molecular mimicry and puts each match in context using whole-protein sequence identity, predicted subcellular localization and relative solvent accessibility (RSA).
 
-This project aims to identify potential sequence similarity between known autoimmune T-cell epitopes and pathogen proteomes. The goal is to investigate whether molecular mimicry may contribute to autoimmune responses.
+A shared peptide alone cannot establish that both peptides are presented by the same MHC molecule or recognized by the same T-cell receptor.
 
-The pipeline integrates data from IEDB, UniProt, and NCBI to detect shared peptide motifs between human autoantigens and pathogenic proteins.
+## Getting started
 
----
+Run the commands from the directory containing the numbered scripts. Use a Python environment where the project's `crossreactivity` package and its configuration are available. If the repository includes a requirements file, install the dependencies with `python -m pip install -r requirements.txt`.
 
-## Data Sources
+The scripts resolve paths through `crossreactivity.io.DATA_DIR`. The paths below are relative to that directory. Keep the spelling `proccesed/` used in the code.
 
-### IEDB (Immune Epitope Database)
-- Source: https://www.iedb.org/
-- Contains experimentally validated T-cell epitopes
-- Required fields:
-  - Assay ID
-  - Epitope sequence
-  - Protein source
-  - Protein ID
-  - Disease
-  - MHC restriction
-  - Epitope start/end positions
-  - Modified residues
+### Input files
 
----
+| Source | File under `raw/` | Selection |
+| --- | --- | --- |
+| [IEDB](https://www.iedb.org/) | `tcell_table_export_1781203145.csv` | Export human T-cell assays for linear epitopes. Include assay ID, epitope name and positions, parent protein and IRI, modified residues, process type, disease and MHC restriction. |
+| [UniProt Proteomes](https://www.uniprot.org/proteomes/) | `Uniprot_raw_refferenced_bacterial_proteomes.tsv` and `Uniprot_raw_unrefferenced_bacterial_proteomes.tsv` | Bacterial reference and non-reference proteomes with genome assembly IDs |
+| [NCBI Pathogen Detection](https://www.ncbi.nlm.nih.gov/pathogens/isolates/) | `isolates.tsv` | Isolate records with assembly accessions |
 
-### UniProt
-- Source: https://www.uniprot.org/
-- Used to download pathogen proteomes
-- Assembly ID required for matching
+If an export has a different filename, rename it or update the path in the corresponding step 1 script. The isolate export determines which assemblies qualify. An assembly match establishes database membership and does not independently confirm human pathogenicity.
 
----
+### Sequence thresholds
 
-### NCBI Pathogen Database
-- Source: https://www.ncbi.nlm.nih.gov/pathogens/
-- Used to verify pathogenicity of selected organisms
+| Configuration key | Project setting | Applies to |
+| --- | ---: | --- |
+| `filtering.min_epitope_length` | 12 | Shortest retained IEDB epitope |
+| `filtering.max_epitope_length` | 25 | Longest retained IEDB epitope |
+| `matching.min_match_length` | 9 | Shortest exact shared segment |
 
----
+All lengths are in amino acids. Check the configuration before running the pipeline.
 
-## Setup
+## 1. Prepare the data and find exact matches
 
-Clone the repository and pip install requirements.txt
+```bash
+python 1_iedb_wrangling.py
+python 1_pathogen_ref_wrangling.py
+python 2_pathogen_fasta_retrivial.py
+python 3_build_protein_metadata.py
+python 4_perfect_match.py
+```
 
----
+**IEDB filtering.** The first script selects records labelled `Occurrence of autoimmune disease` and deduplicates them by protein ID, sequence and modified residues. It removes modified epitopes, applies the length limits and removes sequences fully contained in a longer epitope from the same protein. Each row in `intermediate/wrangled_IEDB.csv` retains a full epitope. Multiple assays can collapse into one record.
 
-## Usage and Description
+**Bacterial proteins.** The second step 1 script joins the UniProt and NCBI exports by assembly accession and writes `intermediate/pathogenic_bacteria_proteome.csv` and `intermediate/proteome_ids.csv`. Step 2 downloads the selected proteomes from UniProt. Check `raw/proteome_download_report.csv` before processing `raw/all_proteomes.fasta`.
 
-Run scripts in this order:
+Step 3 separates protein sequences from their occurrences. The search uses `intermediate/protein_sequences.csv` once per protein ID. The pipeline then uses `intermediate/protein_occurrences.csv` to recover the organisms and strains associated with each hit.
 
-- python 1_iedb_wrangling.py  
-- python 1_pathogen_ref_wrangling.py  
-- python 2_pathogen_fasta_retrivial.py  
-- python 3_build_protein_metadata.py
-- python 4_Perfect_match.py  
+**Exact matching.** Step 4 generates every contiguous segment from the full epitope down to the minimum match length. An Aho–Corasick automaton indexes these segments so each bacterial sequence can be scanned for all of them in one pass.
 
----
+Within an assay and protein pair, the script discards a shorter match only when the same longer match contains it in both proteins. For example, a 12-residue hit subsumes its internal 9-residue hits. A second copy of one of those 9-residue sequences elsewhere in the bacterial protein can still be retained.
 
-## 1_iedb_wrangling.py
+### Reading the match table
 
-**Description:**  
-This will filter epitope of being in specific length range (12-25) and having modified residues. to reduce redundancy in epitope list the script will check if smaller epitopes exist within other longer epitopes (nested epitopes), it will do this by creating all possible 9mers for each epitope if 2 epitopes are identical it will remove the parent epitope of the 9mer that is smallest. It will then write a .csv file, with chosen columns as columns and each row being a 9mer.
+`proccesed/iedb_match_regions_long.csv` contains matched regions expanded to bacterial occurrences. Proteins without hits remain in the input tables. Choose the counting unit according to the question.
 
-**Input:**
-- Autoimmune epitopes sourced from IEDB.org as .tsv file
+| Question | Count |
+| --- | --- |
+| How many distinct positional matches were found? | Unique `Match_ID` values within the run |
+| How many protein pairs share a segment? | Distinct combinations of `IEDB_Protein_ID` and `Pathogen_Protein_ID` |
+| How many different peptide sequences were shared? | Unique `Matched_seq` values |
 
-**Output:**
-- table with unique autoimmune epitopes
-- output file: "wrangled_IEDB.csv"
+A match ID groups the same sequence at the same coordinates in both proteins. Several rows can share an ID across assays or bacterial occurrences. Counting rows can therefore overestimate the number of distinct hits.
 
----
+## 2. Add localization, accessibility and protein annotations
 
-## 1_pathogen_ref_wrangling
+```bash
+python 5_export_prediction_fastas.py
+```
 
-**Description:**  
-It will clean and filter data. It will take the uniport bacterial bulk data and check how many of them have been confirmed to be pathogenic against humans, it will do this with the ncbi isolates data by cross-referencing their assembly ID.
+Step 5 retrieves full-length IEDB source proteins and exports matched bacterial proteins in batches. Check `intermediate/unresolved_iedb_protein_ids.csv` for retrieval failures. Keep the FASTA identifiers and `intermediate/pathogen_deeploc_prediction_manifest.csv` so predictions can be linked back to the correct proteins and Gram groups.
 
-**Input:**
-- ncbi.nlm.nih.gov/pathogens/isolates for confirmed pathogenicity and uniport.org data containing proteomes of choice.
+**Run the predictors externally before step 6.** Use NetSurfP for residue-level RSA, DeepLoc for human protein localization and DeepLocPro for bacterial localization. Submit Gram-positive and Gram-negative bacterial batches separately. Save the prediction tables using these names, replacing each asterisk with a batch identifier.
 
-**Output:**
-- List of bacterial proteome IDs that is human pathogenic.  
-- output file: "proteome_ids.txt"
+| Input | Expected prediction files |
+| --- | --- |
+| `intermediate/matched_iedb_source_proteins.fasta` | `raw/netsurfp/netsurfp_IEDB_prediction_*.csv` and `raw/deeploc/deeploc_IEDB_prediction.csv` |
+| Bacterial NetSurfP batches | `raw/netsurfp/netsurfp_pathogen_prediction_*.csv` |
+| Bacterial DeepLocPro batches | `raw/deeploc/deeplocpro_prediction_*.csv` |
 
----
+```bash
+python 6_add_prediction_metadata.py
+python 7_retrieve_matched_protein_annotations.py
+```
 
-## 2_pathogen_fasta_retrivial
+Step 6 adds predicted localization and summarizes RSA over matched regions in `proccesed/iedb_match_regions_long_metadata.csv`. Review the prediction coverage diagnostics before interpreting missing values. The annotation script uses an occurrence-level UniParc-to-UniProtKB lookup and writes `proccesed/iedb_match_regions_long_metadata_annotated.csv`.
 
-**Description:**  
-A rest api to retrive the full fasta proteomes of the bacteria.
+## 3. Additional analyses
 
-**Input:**
-- Output from 1_Pathogen_ref_wrangling (List of proteome IDs)
+### Whole-protein similarity
 
-**Output:**
-- 1 fasta file with all bacterial proteomes  
-- output file: "all_proteomes.fasta"
+After step 5, run `python 7_global_allignment.py`. This analysis can run independently of the external predictions. It globally aligns full-length protein pairs and calculates percent identity as 100 times the number of identical aligned residues divided by the alignment length, including gaps.
 
----
+Use `proccesed/global_alignment_summary.csv` and `proccesed/global_alignment_summary_plot.png` to assess whether a local peptide match occurs within broadly similar proteins.
 
-## 3_build_protein_metadata
+### Coverage of human source proteins
 
-**Description:**  
-This will in essence just get all the meta data from the bacterias. For each protein it will retrieve metadata from the FASTA files and uniprot, so which Genus-species-strain each protein comes from, protein annotation, gene name, sequence and protein_ID.
+After annotation, run `python 8_iedb_protein_coverage.py --plot`. The script merges overlapping intervals to avoid counting residues twice. For each protein, source and disease group, it divides the protein into three categories.
 
-**Input:**
-- Output from 2_Pathogen_fasta_retrivial (bacterial proteomes fasta)
+- **Matched** residues fall within a retained bacterial match.
+- **Studied but unmatched** residues fall within a retained IEDB epitope outside the matches.
+- **Outside the studied regions** means no retained epitope covers those residues in this dataset. Other studies may have examined them.
 
-**Output:**
-- Table with protein as rows and metadata as columns  
-- output file: "wrangled_all_pathogen_prots.csv"
+Results are saved under `proccesed/` as `iedb_protein_coverage.csv`, `iedb_protein_coverage_long.csv` and, with `--plot`, `iedb_protein_coverage.png`.
 
----
+### Predictions for all retained IEDB epitopes
 
-## 4_Perfect_match
+To include epitopes without bacterial matches, run `python 5b_export_all_iedb_fastas.py` after IEDB filtering. Submit the exported full-length proteins to DeepLoc and NetSurfP. Save the combined results as `raw/deeploc/all_iedb_protein_deeploc_predictions.csv` and `raw/netsurfp/all_iedb_protein_netsurfp_predictions.csv`.
 
-**Description:**  
-This is script does the main purpose of the project. The matching utilizes two main methods, to say it shortly it looks to see if the epitopes matches 1 to 1 with the pathogenic proteins. But since my epitopes can be up to 25 amino acids long, i utilize a sliding window approach that creates all possible sub epitopes down to 9mers, this results in many sub epitopes needed to be matched to a lot of proteins, so to do this within reasonable time, it utilizes an Aho-Corasick algorithm, it sorta creates a tree-structure where each branch is a sub epitope and if two sub-epitopes share a prefix they will share a branch until the differ where they branch off. there is more to it if you want to know more look at internet. Then the matching takes place where all sub-epitopes is compared to all protein, creating a lot of possible redundancy. We only want the longest match, meaning we only want 1 match per epitope, since one epitope might get matches on multiple of it sub epitopes, so we only keep the longest match per epitope-pathogen-protein pair. We also keep the pathogen proteins that did not match but flag them.
+Run `python 6b_add_all_iedb_prediction_metadata.py` to produce `proccesed/iedb_data_with_metadata.csv` and `proccesed/iedb_prediction_coverage.csv`.
 
-**Input:**
-- output from 3_Protein_meta_data (pathogen protein table) and output from 1_IEDB_Wrangling.py (Autoimmune epitope table)
+### Bacterial localization background
 
-**Output:**
-- Table where the rows is of each pathogen-protein-epitope match or pathogen-protein unmatched (so pathogen proteins not matched to autoimmune epitope is kept but labelled as such), with all metadata from the initial input tables.  
-- output file: "perfect_matches_2_0.csv"
+`export_background_prediction_fastas.py` exports a bacterial background sample and a prediction manifest. The comparison and plotting scripts expect a prepared `intermediate/background_prediction/background_predictions.csv`. Use `plot_background_localization.py` to inspect the background, `compare_background_localization.py` to compare it with annotated hits and `plot_localization_clr.py` to visualize centered log-ratios.
