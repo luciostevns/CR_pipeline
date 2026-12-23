@@ -4,7 +4,13 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pycodamath  # Registers the DataFrame .coda accessor.
 
-from crossreactivity.io import DATA_DIR, load_csv, clean_id
+from crossreactivity.io import (
+    BACKGROUND_DIR,
+    PROCESSED_DIR,
+    SUPPLEMENTARY_FIGURES_DIR,
+    load_csv,
+    clean_id,
+)
 
 
 LOCATIONS = [
@@ -31,14 +37,14 @@ def location_counts(df, name):
 
 def main():
     matched = load_csv(
-        DATA_DIR / "proccesed/iedb_match_regions_long_metadata_annotated.csv"
+        PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv"
     ).rename(columns={
         "Pathogen_Protein_ID": "Protein_ID",
         "Pathogen_Protein_Length": "Length",
         "pathogen_prot_location": "Localization",
     })
     background = load_csv(
-        DATA_DIR / "intermediate/background_prediction/background_predictions.csv"
+        BACKGROUND_DIR / "background_predictions.csv"
     )
     for df in (matched, background):
         df["Protein_ID"] = df["Protein_ID"].map(clean_id)
@@ -76,7 +82,7 @@ def main():
     fig.tight_layout()
     plt.show()
 
-    figure_dir = DATA_DIR.parent / "scripts/analysis/R/figures"
+    figure_dir = SUPPLEMENTARY_FIGURES_DIR
     figure_dir.mkdir(parents=True, exist_ok=True)
 
     fig.savefig(

@@ -16,8 +16,15 @@ Thumbs.db
 # Data (adjust depending on what you want to share)
 /data/
 
-# Results (optional)
-results/
+# Generated results and archived figures
+/results/reports/
+/results/tables/
+/results/figures/exploratory/
+/results/figures/legacy/*
+!/results/figures/legacy/fig_epitope_match_disease.png
+!/results/figures/legacy/fig_epitope_match_location.png
+!/results/figures/legacy/fig_epitope_match_source.png
+!/results/figures/legacy/fig_rsa_matched_unmatched.png
 
 # Python files
 scripts/python/iedb_old_new_analysis.py

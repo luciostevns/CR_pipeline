@@ -4,7 +4,12 @@ import pandas as pd
 from Bio import SeqIO
 from tqdm import tqdm
 
-from crossreactivity.io import DATA_DIR, load_csv, save_csv
+from crossreactivity.io import (
+    PROTEOMES_DIR,
+    UNIPROT_RAW_DIR,
+    load_csv,
+    save_csv,
+)
 
 
 def header_value(header: str, field: str) -> str | None:
@@ -26,7 +31,7 @@ def parse_annotation(header: str) -> str | None:
 
 def parse_fasta() -> pd.DataFrame:
     rows = []
-    records = SeqIO.parse(DATA_DIR / "raw/all_proteomes.fasta", "fasta")
+    records = SeqIO.parse(UNIPROT_RAW_DIR / "all_proteomes.fasta", "fasta")
     for record in tqdm(records, desc="Parsing proteins", unit="seq"):
         header = record.description
         match = re.match(r"(?:sp|tr)\|([^|]+)\|", header)
@@ -99,7 +104,7 @@ def print_audit(proteins: pd.DataFrame, occurrences: pd.DataFrame) -> None:
 
 def main() -> None:
     proteins = parse_fasta()
-    proteomes = load_csv(DATA_DIR / "intermediate/pathogenic_bacteria_proteome.csv")
+    proteomes = load_csv(PROTEOMES_DIR / "pathogenic_bacteria_proteome.csv")
     organism_cols = ["Proteome_ID", "Scientific_name", "Genus_species", "Strain"]
 
     raw_occurrences = proteins[["Protein_ID", "Proteome_ID"]].merge(
@@ -120,8 +125,8 @@ def main() -> None:
         raise ValueError(f"Protein IDs with multiple sequences: {examples}")
 
     sequences = sequences[["Protein_ID", "Sequence", "Annotation", "Gene_name"]]
-    save_csv(sequences, DATA_DIR / "intermediate/protein_sequences.csv")
-    save_csv(occurrences, DATA_DIR / "intermediate/protein_occurrences.csv")
+    save_csv(sequences, PROTEOMES_DIR / "protein_sequences.csv")
+    save_csv(occurrences, PROTEOMES_DIR / "protein_occurrences.csv")
 
     print(f"Unique protein sequences: {len(sequences):,}")
     print(f"Protein occurrences: {len(occurrences):,}")

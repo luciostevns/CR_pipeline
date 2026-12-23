@@ -7,7 +7,12 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from tqdm import tqdm
 
-from crossreactivity.io import DATA_DIR, load_csv
+from crossreactivity.io import (
+    PROTEOMES_DIR,
+    REPORTS_DIR,
+    UNIPROT_RAW_DIR,
+    load_csv,
+)
 
 
 UNIPROTKB_SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"
@@ -15,7 +20,7 @@ UNIPARC_SEARCH_URL = "https://rest.uniprot.org/uniparc/search"
 
 
 def load_proteome_ids() -> list[str]:
-    proteome_ids_path = DATA_DIR / "intermediate/proteome_ids.csv"
+    proteome_ids_path = PROTEOMES_DIR / "proteome_ids.csv"
 
     proteome_ids = (
         load_csv(proteome_ids_path)
@@ -197,9 +202,10 @@ def write_fasta_pages(
 def main() -> None:
     proteome_ids = load_proteome_ids()
 
-    output_file = DATA_DIR / "raw/all_proteomes.fasta"
-    report_file = DATA_DIR / "raw/proteome_download_report.csv"
+    output_file = UNIPROT_RAW_DIR / "all_proteomes.fasta"
+    report_file = REPORTS_DIR / "proteome_download_report.csv"
 
+    report_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.parent.mkdir(parents=True, exist_ok=True)
 
     session = make_session()

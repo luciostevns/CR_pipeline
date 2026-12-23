@@ -4,19 +4,26 @@ import pandas as pd
 import requests
 from tqdm import tqdm
 
-from crossreactivity.io import (DATA_DIR, load_tsv, load_tsv_robust, save_csv)
+from crossreactivity.io import (
+    NCBI_RAW_DIR,
+    PROTEOMES_DIR,
+    UNIPROT_RAW_DIR,
+    load_tsv,
+    load_tsv_robust,
+    save_csv,
+)
 from crossreactivity.uniprot import fetch_proteome_metadata
 
 
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    pathogen_ref = load_tsv_robust(DATA_DIR / "raw/isolates.tsv")
+    pathogen_ref = load_tsv_robust(NCBI_RAW_DIR / "isolates.tsv")
 
     referenced_proteome = load_tsv(
-        DATA_DIR / "raw/Uniprot_raw_refferenced_bacterial_proteomes.tsv"
+        UNIPROT_RAW_DIR / "Uniprot_raw_refferenced_bacterial_proteomes.tsv"
     )
 
     other_proteome = load_tsv(
-        DATA_DIR / "raw/Uniprot_raw_unrefferenced_bacterial_proteomes.tsv"
+        UNIPROT_RAW_DIR / "Uniprot_raw_unrefferenced_bacterial_proteomes.tsv"
     )
 
     proteome = pd.concat(
@@ -161,11 +168,11 @@ def main() -> None:
     ]
 
     pathogenic_output = (
-        DATA_DIR / "intermediate/pathogenic_bacteria_proteome.csv"
+        PROTEOMES_DIR / "pathogenic_bacteria_proteome.csv"
     )
 
     proteome_ids_output = (
-        DATA_DIR / "intermediate/proteome_ids.csv"
+        PROTEOMES_DIR / "proteome_ids.csv"
     )
 
     save_csv(

@@ -6,14 +6,23 @@ from Bio import Align, SeqIO
 from Bio.Align import substitution_matrices
 from tqdm import tqdm
 
-from crossreactivity.io import load_csv, save_csv, DATA_DIR, clean_id
+from crossreactivity.io import (
+    MAIN_FIGURES_DIR,
+    MATCHING_DIR,
+    PREDICTIONS_DIR,
+    PROTEOMES_DIR,
+    TABLES_DIR,
+    load_csv,
+    save_csv,
+    clean_id,
+)
 
 
 # ---------------------- Load data ---------------------- #
 
-matches = load_csv(DATA_DIR / "proccesed/iedb_match_regions_long.csv")
-pathogens = load_csv(DATA_DIR / "intermediate/protein_sequences.csv")
-fasta_path = DATA_DIR / "intermediate/matched_iedb_source_proteins.fasta"
+matches = load_csv(MATCHING_DIR / "iedb_match_regions_long.csv")
+pathogens = load_csv(PROTEOMES_DIR / "protein_sequences.csv")
+fasta_path = PREDICTIONS_DIR / "matched_iedb_source_proteins.fasta"
 
 matches["IEDB_Protein_ID"] = matches["IEDB_Protein_ID"].map(clean_id)
 matches["Pathogen_Protein_ID"] = matches["Pathogen_Protein_ID"].map(clean_id)
@@ -111,7 +120,7 @@ summary_df = (
 
 save_csv(
     summary_df,
-    DATA_DIR / "proccesed/global_alignment_summary.csv",
+    TABLES_DIR / "global_alignment_summary.csv",
 )
 
 
@@ -152,7 +161,7 @@ fig.colorbar(
 )
 fig.tight_layout()
 
-figure_dir = DATA_DIR.parent / "scripts/analysis/R/figures"
+figure_dir = MAIN_FIGURES_DIR
 figure_dir.mkdir(parents=True, exist_ok=True)
 
 fig.savefig(

@@ -16,15 +16,23 @@ library(httr2)
 ### Paths
 
 ```{r}
-base_dir <- normalizePath(
-  "//wsl.localhost/Ubuntu/home/lucio/projects/CR_pipeline",
-  winslash = "/",
-  mustWork = TRUE
-)
+base_dir <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
+while (!file.exists(file.path(base_dir, "config", "config.yaml")) ||
+       !dir.exists(file.path(base_dir, "src", "crossreactivity"))) {
+  parent <- dirname(base_dir)
+  if (identical(parent, base_dir)) stop("Open the document from within CR_pipeline.")
+  base_dir <- parent
+}
 
 path_data <- file.path(base_dir, "data")
 path_intermediate <- file.path(path_data, "intermediate")
-path_processed <- file.path(path_data, "proccesed")
+path_processed <- file.path(path_data, "processed")
+path_figures <- file.path(base_dir, "results", "figures")
+path_main <- file.path(path_figures, "main")
+path_supplementary <- file.path(path_figures, "supplementary")
+for (folder in c(path_main, path_supplementary)) {
+  if (!dir.exists(folder) && !dir.create(folder, recursive = TRUE)) stop(folder)
+}
 ```
 
 ### Data import
@@ -36,22 +44,22 @@ match_data <- read_csv(
 )
 
 IEDB_data <- read_csv(
-  file.path(path_intermediate, "wrangled_IEDB.csv"),
+  file.path(path_intermediate, "iedb", "wrangled_IEDB.csv"),
   show_col_types = FALSE
 )
 
 pathogen_sequences <- read_csv(
-  file.path(path_intermediate, "protein_sequences.csv"),
+  file.path(path_intermediate, "proteomes", "protein_sequences.csv"),
   show_col_types = FALSE
 )
 
 pathogen_occurrences <- read_csv(
-  file.path(path_intermediate, "protein_occurrences.csv"),
+  file.path(path_intermediate, "proteomes", "protein_occurrences.csv"),
   show_col_types = FALSE
 )
 
 iedb_fasta <- readAAStringSet(
-  file.path(path_intermediate, "matched_iedb_source_proteins.fasta")
+  file.path(path_intermediate, "predictions", "matched_iedb_source_proteins.fasta")
 )
 ```
 
@@ -827,7 +835,7 @@ figs3
 
 ```{r}
 ggsave(
-  "figures/Figure_3.png",
+  file.path(path_main, "Figure_3.png"),
   plot = fig3,
   width = 190,
   height = 180,
@@ -836,7 +844,7 @@ ggsave(
 )
 
 ggsave(
-  "figures/Figure_5.png",
+  file.path(path_main, "Figure_5.png"),
   plot = fig5,
   width = 200,
   height = 100,
@@ -845,7 +853,7 @@ ggsave(
 )
 
 ggsave(
-  "figures/Figure_6.png",
+  file.path(path_main, "Figure_6.png"),
   plot = fig6,
   width = 240,
   height = 150,
@@ -853,7 +861,7 @@ ggsave(
   dpi = 600)
 
 ggsave(
-  "figures/Figure_S1.png",
+  file.path(path_supplementary, "Figure_S1.png"),
   plot = figs1,
   width = 300,
   height = 160,
@@ -861,7 +869,7 @@ ggsave(
   dpi = 600)
 
 ggsave(
-  "figures/Figure_S2.png",
+  file.path(path_supplementary, "Figure_S2.png"),
   plot = figs2,
   width = 300,
   height = 160,
@@ -869,14 +877,14 @@ ggsave(
   dpi = 600)
 
 ggsave(
-  "figures/Figure_S7.png",
+  file.path(path_supplementary, "Figure_S7.png"),
   plot = figs7,
   width = 180,
   height = 100,
   units = "mm",
   dpi = 600)
 
-ggsave("figures/Figure_S3.png",
+ggsave(file.path(path_supplementary, "Figure_S3.png"),
        plot = figs3,
        width = 180,
        height = 100,

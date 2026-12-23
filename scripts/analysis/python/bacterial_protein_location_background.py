@@ -3,7 +3,13 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from crossreactivity.io import DATA_DIR, load_csv, clean_id
+from crossreactivity.io import (
+    BACKGROUND_DIR,
+    PROCESSED_DIR,
+    SUPPLEMENTARY_FIGURES_DIR,
+    load_csv,
+    clean_id,
+)
 
 
 # ---------------------- Configuration ---------------------- #
@@ -17,7 +23,7 @@ LOCATIONS = [
     "Periplasmic",
 ]
 
-FIGURE_DIR = DATA_DIR.parent / "scripts/analysis/R/figures"
+FIGURE_DIR = SUPPLEMENTARY_FIGURES_DIR
 
 
 # ---------------------- Helper functions ---------------------- #
@@ -47,11 +53,11 @@ def main():
 
     # Load data
     matched = load_csv(
-        DATA_DIR / "proccesed/iedb_match_regions_long_metadata_annotated.csv"
+        PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv"
     )
 
     background = load_csv(
-        DATA_DIR / "intermediate/background_prediction/background_predictions.csv"
+        BACKGROUND_DIR / "background_predictions.csv"
     )
 
     # Standardize column names and data types

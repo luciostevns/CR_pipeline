@@ -1,6 +1,10 @@
 # Imports
 import pandas as pd
-from crossreactivity.io import save_csv, DATA_DIR
+from crossreactivity.io import (
+    IEDB_DIR,
+    IEDB_RAW_DIR,
+    save_csv,
+)
 from crossreactivity.config import config
 
 
@@ -89,7 +93,7 @@ def remove_nested_epitopes(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    iedb_df = pd.read_csv(DATA_DIR / "raw" / "tcell_table_export_1781203145.csv")
+    iedb_df = pd.read_csv(IEDB_RAW_DIR / "tcell_table_export_1781203145.csv")
 
     print(f"IEDB dataset size: {len(iedb_df)}")
 
@@ -176,7 +180,7 @@ def main() -> None:
     # ------------------------------------------------------------
     # 6. Save
     # ------------------------------------------------------------
-    output_path = DATA_DIR / "intermediate/wrangled_IEDB.csv"
+    output_path = IEDB_DIR / "wrangled_IEDB.csv"
     save_csv(filtered_sequences, output_path)
 
     print(f"Saved: {output_path}")

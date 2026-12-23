@@ -3,7 +3,15 @@ import time
 import pandas as pd
 from tqdm import tqdm
 
-from crossreactivity.io import DATA_DIR, load_csv, clean_id, save_csv
+from crossreactivity.io import (
+    MATCHING_DIR,
+    PREDICTIONS_DIR,
+    PROTEOMES_DIR,
+    REPORTS_DIR,
+    load_csv,
+    clean_id,
+    save_csv,
+)
 from crossreactivity.fasta import write_fasta_record, parse_fasta_text
 from crossreactivity.uniprot import fetch_uniprot_fasta
 from crossreactivity.reference_data import GRAM_STATUS
@@ -13,8 +21,8 @@ PATHOGEN_FASTA_BATCH_SIZE = 500
 
 
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    match_file = DATA_DIR / "proccesed/iedb_match_regions_long.csv"
-    protein_sequences_file = DATA_DIR / "intermediate/protein_sequences.csv"
+    match_file = MATCHING_DIR / "iedb_match_regions_long.csv"
+    protein_sequences_file = PROTEOMES_DIR / "protein_sequences.csv"
 
     print("Loading data files...")
     match_df = load_csv(match_file)
@@ -146,7 +154,7 @@ def export_fasta_batches(
         batch_df = df.iloc[start:end]
 
         batch_file = (
-            DATA_DIR / "intermediate" /
+            PREDICTIONS_DIR /
             f"{prefix}_part_{batch_idx + 1:03d}.fasta"
         )
 
@@ -196,8 +204,8 @@ def export_pathogen_fastas(
 
 
 def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
-    iedb_fasta_out = DATA_DIR / "intermediate/matched_iedb_source_proteins.fasta"
-    unresolved_out = DATA_DIR / "intermediate/unresolved_iedb_protein_ids.csv"
+    iedb_fasta_out = PREDICTIONS_DIR / "matched_iedb_source_proteins.fasta"
+    unresolved_out = REPORTS_DIR / "unresolved_iedb_protein_ids.csv"
 
     print("Preparing matched IEDB source proteins...")
 
@@ -243,13 +251,14 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
 
 
 def main() -> None:
+    PREDICTIONS_DIR.mkdir(parents=True, exist_ok=True)
     match_df, protein_sequences = load_input_data()
     netsurfp, deeploc, manifest = prepare_pathogen_exports(
         match_df=match_df,
         protein_sequences=protein_sequences,
     )
     export_pathogen_fastas(netsurfp, deeploc)
-    manifest_out = DATA_DIR / "intermediate/pathogen_deeploc_prediction_manifest.csv"
+    manifest_out = PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv"
     save_csv(manifest, manifest_out)
     print(f"Saved DeepLoc prediction manifest to: {manifest_out}")
 

@@ -1,36 +1,55 @@
 # Repository migration plan
 
-Rescanned at `441edad` (fixing figure naming to match paper). All 59 source checksums match the manifest. No migration has run. The 59 entries cover 43 files under data, 15 figures under scripts and one paper. Preserve current filenames, logic, script order and configuration. Exclude `maybe_redundant_files/` entirely.
+Rescanned at `37dae8d`. All 58 source checksums match the manifest. Migration completed. The manifest records the original paths and verified destinations. The 58 entries cover 42 files under data, 15 figures under scripts and one paper. Preserve current filenames, logic, script order and configuration. Exclude `maybe_redundant_files/` entirely.
 
-## Decisions for review
+## Layout decisions
 
-- Keep both matched IEDB FASTAs. The file directly under intermediate is active. The nested file has different contents. Preserve the nested set separately from future exports.
-- Classify existing PNGs by filename. Figure_X goes to main (3–6), Figure_SX to supplementary (S1–S7), and all five descriptive plots to legacy, including the old global alignment plot under data. Keep future exploratory outputs separate to protect archived copies. Figure 4 belongs to the paper even though no current export was found.
+- Keep the active matched IEDB FASTA directly under intermediate. The duplicate with reordered records was archived. Preserve the eight nested pathogen FASTAs separately from future exports.
+- Classify existing PNGs by filename. Figure_X goes to main (3–6), Figure_SX to supplementary (S1–S7), and all five descriptive plots to legacy, including the old global alignment plot under data. Keep future exploratory outputs separate to protect archived copies.
 - All 15 PNGs under scripts are tracked. Keep the 11 paper figures and four descriptive figures tracked through the move. Replace the blanket results ignore rule before migration. Ignore new legacy files, exploratory plots, reports and tables by default. Verify the old global alignment plot remains ignored.
-- No Rscript or Quarto executable was found on the current shell PATH. Record any missing runtime checks explicitly.
+- Windows R parsed the Quarto chunks and validated all 12 paths from both the project root and the document directory. Python syntax, path imports and directory patterns were checked. Full analyses and a Quarto render were not run.
 
 ## Current figure exports
 
 | Paper figures | Source on disk | Planned folder under results/figures |
 |---|---|---|
 | 3, 5, 6 | analyse_2_0.qmd | main |
-| 4 | Existing PNG only, no current writer found | main |
-| S1, S2, S3, S7 | analyse_2_0.qmd uses lowercase s for S3 | supplementary |
+| 4 | 7_global_allignment.py | main |
+| S1, S2, S3, S7 | analyse_2_0.qmd | supplementary |
 | S4, S5 | bacterial_protein_location_background.py | supplementary |
 | S6 | compositional_analysis.py | supplementary |
 | Four descriptive PNGs under scripts | Existing files only | legacy |
 | global_alignment_summary_plot.png | Existing copy under data/proccesed | legacy |
 
-The global alignment script currently targets scripts/analysis/R/figures. That copy is absent. Future runs will write to exploratory, leaving the legacy copy intact.
+All 11 paper figures have identified export paths. The deleted global_alignment_summary_plot.png under scripts was byte-identical to Figure_4.png in Git. Leave it deleted. The same-named plot under data/proccesed has a different checksum and remains in the legacy list.
+
+## Preflight before migration
+
+- Verified 58 unique sources and 58 unused destinations, including a case-insensitive name check. The source files total 2,502,127,927 bytes. Budget at least 5.01 GB for a separate backup and a destination copy, plus space for code and test copies.
+- The baseline includes this modified plan and the pending deletion of `scripts/analysis/R/figures/global_alignment_summary_plot.png`. Preserve both during rollback. Check the working tree as well as HEAD.
+- The 42 files now under data will split into 35 under data and seven under results (five reports, one table and one legacy PNG). Expect 22 files under results including the 15 tracked PNGs. The PDF goes under docs.
+- The eight saved pathogen batches have names matching potential exports. Keep them under the legacy subdirectory. Verify that new batches target only the active predictions directory. Test the conditional unresolved-ID output path even though it has no current file.
+- Replace only the blanket `results/` rule with the following rules. A temporary Git repository confirmed that all 42 previously ignored files stay ignored and all 16 tracked destinations remain eligible for tracking. Check the actual Git diff after migration, including the four legacy exceptions.
+
+```gitignore
+/results/reports/
+/results/tables/
+/results/figures/exploratory/
+/results/figures/legacy/*
+!/results/figures/legacy/fig_epitope_match_disease.png
+!/results/figures/legacy/fig_epitope_match_location.png
+!/results/figures/legacy/fig_epitope_match_source.png
+!/results/figures/legacy/fig_rsa_matched_unmatched.png
+```
 
 ## Ordered checklist
 
-- [ ] 1. Pause concurrent writes. Recheck Git status, inventory and SHA-256 against the table. Stop on changes, conflicting destinations or insufficient space. Save a separate verified backup of every source and every code or settings file being edited, including uncommitted changes. Keep an external move log.
-- [ ] 2. Extend existing PROJECT_ROOT, DATA_DIR and RESULTS_DIR in src/crossreactivity/io.py. Create output parents before writes. In Quarto, resolve the project root from the document or working directory using config/config.yaml and src/crossreactivity as markers. Support Windows/WSL and fail clearly if unresolved.
-- [ ] 3. Update ignore rules and prepare destination directories. Copy without overwriting. Verify all destination hashes while originals remain available.
-- [ ] 4. Update paths in the order below. Keep all selectors, filenames and conditional outputs intact. Update README links and document the new layout. The previous PROJECT_MAP.md is absent.
-- [ ] 5. Check every input against its intended destination, including five Quarto reads. Compare wildcard matches by basename and count. Check output parents for writability and scan for obsolete paths. Validate Python syntax and safe imports without executing scripts with top-level side effects. Parse R chunks where available. Use a disposable copy for runtime checks so existing results cannot be overwritten.
-- [ ] 6. After verification, remove only manifest sources whose destination and source still match the original hash. Remove only emptied migration directories. Repeat path checks without old files, verify all 59 hashes, inspect Git status and diff, and confirm ignored data stays untracked. Retain the backup through runtime validation.
+- [x] 1. Pause concurrent writes. Recheck Git status, inventory and SHA-256 against the table. Stop on changes, conflicting destinations or insufficient space. Save a separate verified backup of every source and every code or settings file being edited, including uncommitted changes. Keep an external move log.
+- [x] 2. Extend existing PROJECT_ROOT, DATA_DIR and RESULTS_DIR in src/crossreactivity/io.py. Create output parents before writes. In Quarto, resolve the project root from the document or working directory using config/config.yaml and src/crossreactivity as markers. Support Windows/WSL and fail clearly if unresolved.
+- [x] 3. Update ignore rules and prepare destination directories. Copy without overwriting. Verify all destination hashes while originals remain available.
+- [x] 4. Update paths in the order below. Keep all selectors, filenames and conditional outputs intact. Update README links and document the new layout. The previous PROJECT_MAP.md is absent.
+- [x] 5. Check every input against its intended destination, including five Quarto reads. Compare wildcard matches by basename and count. Check output parents for writability and scan for obsolete paths. Validate Python syntax and safe imports without executing scripts with top-level side effects. Parse R chunks where available. Use a disposable copy for runtime checks so existing results cannot be overwritten.
+- [x] 6. After verification, remove only manifest sources whose destination and source still match the original hash. Remove only emptied migration directories. Repeat path checks without old files, verify all 58 hashes, inspect Git status and diff, and confirm ignored data stays untracked. Retain the backup through runtime validation.
 
 ## Path edits in dependency order
 
@@ -44,9 +63,9 @@ The global alignment script currently targets scripts/analysis/R/figures. That c
 | analysis/python/5_export_prediction_fastas.py | matching and proteomes to intermediate/predictions, including all three dynamic batch prefixes and manifest. Route conditional unresolved_iedb_protein_ids.csv to results/reports. |
 | analysis/python/6_add_prediction_metadata.py | Update four intermediate inputs and external directories. Preserve 4 DeepLoc Pro, 1 DeepLoc IEDB, 1 NetSurfP IEDB and 4 NetSurfP pathogen inputs. Write matching metadata and four reports. |
 | analysis/python/7_retrieve_matched_protein_annotations.py | Keep lookup and metadata under matching. Write annotated table to data/processed. |
-| analysis/python/7_global_allignment.py | Read matching, proteomes and active predictions FASTA. Write results/tables and results/figures/exploratory. |
+| analysis/python/7_global_allignment.py | Read matching, proteomes and active predictions FASTA. Write global_alignment_summary.csv to results/tables and Figure_4.png to results/figures/main. |
 | analysis/python/bacterial_protein_location_background.py and compositional_analysis.py | Read processed and external/background_predictions. Save S4 (matched) and S5 (background) from the localization script and S6 from compositional analysis under results/figures/supplementary. |
-| analysis/R/analyse_2_0.qmd | Read processed, intermediate/iedb, intermediate/proteomes and intermediate/predictions. Route 3, 5 and 6 to main and S1, S2, S3 and S7 to supplementary. Correct the export string Figure_s3.png to match Figure_S3.png on disk. Check for case-only duplicates. |
+| analysis/R/analyse_2_0.qmd | Read processed, intermediate/iedb, intermediate/proteomes and intermediate/predictions. Route 3, 5 and 6 to main and S1, S2, S3 and S7 to supplementary. Preserve Figure_S3.png exactly. Check for case-only duplicates. |
 
 ## Rollback
 
@@ -60,7 +79,6 @@ All paths are relative to the project root. Each proposed destination is unique 
 |---|---|---|
 | `data/intermediate/background_prediction/background_predictions.csv` | `data/external/background_predictions/background_predictions.csv` | `72a50166c635321d4e4b8791099192eae75b11a20b9261b74ccef30fed80e98f` |
 | `data/intermediate/matched_iedb_source_proteins.fasta` | `data/intermediate/predictions/matched_iedb_source_proteins.fasta` | `e4649293739317a16e72edd4ef1d0c9f6274e50d0ff6af0038f4c5e67683ccc9` |
-| `data/intermediate/matched_protein_fastas/matched_iedb_source_proteins.fasta` | `data/intermediate/predictions/legacy/matched_protein_fastas/matched_iedb_source_proteins.fasta` | `ea51ad6e0266ba2015e8000d7214baa0f9bb9897736d9336cff25e3b2be7fe96` |
 | `data/intermediate/matched_protein_fastas/matched_pathogen_proteins_deeploc_gram_negative_part_001.fasta` | `data/intermediate/predictions/legacy/matched_protein_fastas/matched_pathogen_proteins_deeploc_gram_negative_part_001.fasta` | `5b97dfaaa7422d82154109b9274bec8716c8af9ba7852f57e4ad1208208201d3` |
 | `data/intermediate/matched_protein_fastas/matched_pathogen_proteins_deeploc_gram_negative_part_002.fasta` | `data/intermediate/predictions/legacy/matched_protein_fastas/matched_pathogen_proteins_deeploc_gram_negative_part_002.fasta` | `5fdf9b7bbb4a500c5d59b6213fb396d3b4cc91994191989a4d06e436f77de7dd` |
 | `data/intermediate/matched_protein_fastas/matched_pathogen_proteins_deeploc_gram_negative_part_003.fasta` | `data/intermediate/predictions/legacy/matched_protein_fastas/matched_pathogen_proteins_deeploc_gram_negative_part_003.fasta` | `5c7ab7c9d0ff87dbe7f6bbbbdd2f6296628a698f02db992258a7e7cc74af4d25` |

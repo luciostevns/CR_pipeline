@@ -1,6 +1,16 @@
 import pandas as pd
 
-from crossreactivity.io import DATA_DIR, load_csv, save_csv
+from crossreactivity.io import (
+    DEEPLOC_DIR,
+    IEDB_DIR,
+    MATCHING_DIR,
+    NETSURFP_DIR,
+    PREDICTIONS_DIR,
+    PROTEOMES_DIR,
+    REPORTS_DIR,
+    load_csv,
+    save_csv,
+)
 from crossreactivity.reference_data import GRAM_STATUS
 
 
@@ -60,24 +70,24 @@ def concat_netsurfp_files(files, description: str) -> pd.DataFrame:
 
 
 def load_prediction_inputs():
-    netsurfp_dir = DATA_DIR / "raw" / "netsurfp"
-    deeploc_dir = DATA_DIR / "raw" / "deeploc"
+    netsurfp_dir = NETSURFP_DIR
+    deeploc_dir = DEEPLOC_DIR
 
     print("Loading region-labeled long match results...")
-    match_df = load_csv(DATA_DIR / "proccesed/iedb_match_regions_long.csv")
+    match_df = load_csv(MATCHING_DIR / "iedb_match_regions_long.csv")
 
     print("Loading pathogen protein metadata...")
     protein_sequences = load_csv(
-        DATA_DIR / "intermediate/protein_sequences.csv"
+        PROTEOMES_DIR / "protein_sequences.csv"
     )
 
     print("Loading pathogen DeepLoc prediction manifest...")
     deeploc_manifest = load_csv(
-        DATA_DIR / "intermediate/pathogen_deeploc_prediction_manifest.csv"
+        PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv"
     )
 
     print("Loading IEDB metadata...")
-    iedb_data = load_csv(DATA_DIR / "intermediate/wrangled_IEDB.csv")
+    iedb_data = load_csv(IEDB_DIR / "wrangled_IEDB.csv")
 
     print("Loading NetSurfP IEDB predictions...")
     netsurfp_iedb_files = sorted(
@@ -466,21 +476,21 @@ def check_prediction_coverage(
         pd.DataFrame({
             "IEDB_Protein_ID": sorted(missing_netsurfp_iedb)
         }),
-        DATA_DIR / "proccesed/missing_netsurfp_iedb_ids.csv"
+        REPORTS_DIR / "missing_netsurfp_iedb_ids.csv"
     )
 
     save_csv(
         pd.DataFrame({
             "Pathogen_Protein_ID": sorted(missing_netsurfp_pathogen)
         }),
-        DATA_DIR / "proccesed/missing_netsurfp_pathogen_ids.csv"
+        REPORTS_DIR / "missing_netsurfp_pathogen_ids.csv"
     )
 
     save_csv(
         pd.DataFrame({
             "IEDB_Protein_ID": sorted(missing_deeploc_iedb)
         }),
-        DATA_DIR / "proccesed/missing_deeploc_iedb_ids.csv"
+        REPORTS_DIR / "missing_deeploc_iedb_ids.csv"
     )
 
     missing_deeploc_pathogen_df = (
@@ -501,7 +511,7 @@ def check_prediction_coverage(
     )
     save_csv(
         missing_deeploc_pathogen_df,
-        DATA_DIR / "proccesed/missing_deeploc_pathogen_ids.csv"
+        REPORTS_DIR / "missing_deeploc_pathogen_ids.csv"
     )
 
 
@@ -903,7 +913,7 @@ def main() -> None:
 
     print_final_diagnostics(match_df_meta)
 
-    output_path = (DATA_DIR / "proccesed/iedb_match_regions_long_metadata.csv")
+    output_path = (MATCHING_DIR / "iedb_match_regions_long_metadata.csv")
     save_csv(match_df_meta, output_path)
 
     print(f"Saved: {output_path}")

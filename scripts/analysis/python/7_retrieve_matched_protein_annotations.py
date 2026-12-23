@@ -6,25 +6,21 @@ from requests.adapters import HTTPAdapter
 from tqdm import tqdm
 from urllib3.util.retry import Retry
 
-from crossreactivity.io import DATA_DIR, load_csv, save_csv
-
-
-INPUT_PATH = (
-    DATA_DIR
-    / "proccesed/iedb_match_regions_long_metadata.csv"
+from crossreactivity.io import (
+    MATCHING_DIR,
+    PROCESSED_DIR,
+    load_csv,
+    save_csv,
 )
+
+
+INPUT_PATH = MATCHING_DIR / "iedb_match_regions_long_metadata.csv"
 
 # This occurrence-level lookup deliberately uses a new filename. The previous
 # lookup was keyed by protein + species and is not compatible with this schema.
-LOOKUP_PATH = (
-    DATA_DIR
-    / "intermediate/matched_uniparc_to_uniprotkb_occurrence_lookup.csv"
-)
+LOOKUP_PATH = MATCHING_DIR / "matched_uniparc_to_uniprotkb_occurrence_lookup.csv"
 
-OUTPUT_PATH = (
-    DATA_DIR
-    / "proccesed/iedb_match_regions_long_metadata_annotated.csv"
-)
+OUTPUT_PATH = PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv"
 
 UNIPARC_URL = "https://rest.uniprot.org/uniparc/{protein_id}/databases"
 
