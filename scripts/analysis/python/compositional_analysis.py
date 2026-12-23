@@ -80,7 +80,7 @@ def main():
     figure_dir.mkdir(parents=True, exist_ok=True)
 
     fig.savefig(
-        figure_dir / "CLR_plot.png",
+        figure_dir / "Figure_S6.png",
         dpi=600,
     )
 

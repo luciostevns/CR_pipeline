@@ -112,7 +112,7 @@ def main():
 
     # ---------------------- Figures S4 and S5 ---------------------- #
 
-    for name, df in (("Background", background), ("Matched", matched)):
+    for figure_name, df in (("Figure_S4", matched), ("Figure_S5", background)):
         counts = df["Localization"].value_counts().reindex(LOCATIONS, fill_value=0)
         percentages = counts / len(df) * 100
 
@@ -133,10 +133,7 @@ def main():
 
         fig.tight_layout()
 
-        fig.savefig(
-            FIGURE_DIR / f"{name.lower()}_localization.png",
-            dpi=600,
-        )
+        fig.savefig(FIGURE_DIR / f"{figure_name}.png",dpi=600,)
 
     plt.show()
 
