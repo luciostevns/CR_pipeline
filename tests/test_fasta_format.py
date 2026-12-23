@@ -16,11 +16,13 @@ def exporter(tmp_path, monkeypatch):
 
 
 def test_batch_format(exporter, tmp_path):
-    rows = pd.DataFrame({
-        "ID": ["A", "B"],
-        "Annotation": ["example title", None],
-        "Sequence": ["A" * 61, "XYZ"],
-    })
+    rows = pd.DataFrame(
+        {
+            "ID": ["A", "B"],
+            "Annotation": ["example title", None],
+            "Sequence": ["A" * 61, "XYZ"],
+        }
+    )
     exporter["export_fasta_batches"](rows, "test", "ID", batch_size=1)
     assert (tmp_path / "test_part_001.fasta").read_text() == (
         ">A annotation=example title\n" + "A" * 60 + "\nA\n"

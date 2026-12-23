@@ -34,21 +34,13 @@ def prepare_epitopes(iedb_data: pd.DataFrame) -> list[tuple]:
 
     iedb_data = iedb_data.copy()
 
-    iedb_data["epitope_start_pos"] = pd.to_numeric(
-        iedb_data["epitope_start_pos"],
-        errors="coerce"
-    )
+    iedb_data["epitope_start_pos"] = pd.to_numeric(iedb_data["epitope_start_pos"], errors="coerce")
 
-    iedb_data["epitope_end_pos"] = pd.to_numeric(
-        iedb_data["epitope_end_pos"],
-        errors="coerce"
-    )
+    iedb_data["epitope_end_pos"] = pd.to_numeric(iedb_data["epitope_end_pos"], errors="coerce")
 
     before = len(iedb_data)
 
-    iedb_data = iedb_data.dropna(
-        subset=["epitope_start_pos", "epitope_end_pos"]
-    )
+    iedb_data = iedb_data.dropna(subset=["epitope_start_pos", "epitope_end_pos"])
 
     after = len(iedb_data)
 
@@ -102,13 +94,11 @@ def build_automaton(epitopes: list[tuple]) -> ahocorasick.Automaton:
         response,
         effector_cell,
     ) in epitopes:
-
         for length in range(len(epitope), min_match_len - 1, -1):
             for i in range(len(epitope) - length + 1):
-
                 total_kmers += 1
 
-                sub = epitope[i:i + length]
+                sub = epitope[i : i + length]
 
                 sub_map[sub].append(
                     (
@@ -178,7 +168,6 @@ def find_matches(
                 response,
                 effector_cell,
             ) in hit_list:
-
                 # 1-based coordinates on pathogen protein
                 pathogen_match_start = end_idx - match_len + 2
                 pathogen_match_end = end_idx + 1
@@ -237,9 +226,7 @@ def find_matches(
     )
 
     if not match_df.empty:
-        match_df["IEDB_Epitope_Length"] = match_df[
-            "IEDB_Epitope_Sequence"
-        ].str.len()
+        match_df["IEDB_Epitope_Length"] = match_df["IEDB_Epitope_Sequence"].str.len()
 
     return match_df
 
@@ -304,12 +291,14 @@ def remove_nested(match_df: pd.DataFrame) -> pd.DataFrame:
 
             kept_rows.append(row)
 
-            kept_matches.append({
-                "Pathogen_Start": pathogen_start,
-                "Pathogen_End": pathogen_end,
-                "IEDB_Match_Start": iedb_start,
-                "IEDB_Match_End": iedb_end,
-            })
+            kept_matches.append(
+                {
+                    "Pathogen_Start": pathogen_start,
+                    "Pathogen_End": pathogen_end,
+                    "IEDB_Match_Start": iedb_start,
+                    "IEDB_Match_End": iedb_end,
+                }
+            )
 
         grouped_results.append(pd.DataFrame(kept_rows))
 
@@ -357,20 +346,16 @@ def expand_pathogen_metadata(
         indicator=True,
     )
 
-
     expanded_df = expanded_df.drop(columns=["Protein_ID", "_merge"])
     insert_at = original_columns.index("Pathogen_Protein_ID") + 1
-    output_columns = (
-        original_columns[:insert_at]
-        + metadata_columns
-        + original_columns[insert_at:]
-    )
+    output_columns = original_columns[:insert_at] + metadata_columns + original_columns[insert_at:]
     expanded_df = expanded_df[output_columns]
 
     print(f"Retained protein-level matches: {len(match_df)}")
     print(f"Organism-level match rows after expansion: {len(expanded_df)}")
 
     return expanded_df
+
 
 def add_match_ids(match_df: pd.DataFrame) -> pd.DataFrame:
     core_match_columns = [
@@ -386,13 +371,11 @@ def add_match_ids(match_df: pd.DataFrame) -> pd.DataFrame:
     match_df = match_df.copy()
 
     match_df["Match_ID"] = (
-        match_df.groupby(core_match_columns, sort=True)
-        .ngroup()
-        .add(1)
-        .astype("int64")
+        match_df.groupby(core_match_columns, sort=True).ngroup().add(1).astype("int64")
     )
 
     return match_df
+
 
 def main() -> None:
     protein_sequences, protein_occurrences, iedb_data = load_input_data()
@@ -422,7 +405,6 @@ def main() -> None:
     long_output_path.parent.mkdir(parents=True, exist_ok=True)
     match_df.to_csv(long_output_path, index=False)
     print(f"Saved long matches to: {long_output_path}")
-
 
 
 if __name__ == "__main__":

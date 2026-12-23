@@ -11,13 +11,28 @@ from crossreactivity.paths import (
 )
 from crossreactivity.utils import get_gram_status
 
-
 NETSURFP_COLS = [
-    "id", "seq", "n", "rsa", "asa", "q3",
-    "p[q3_H]", "p[q3_E]", "p[q3_C]",
-    "q8", "p[q8_G]", "p[q8_H]", "p[q8_I]", "p[q8_B]",
-    "p[q8_E]", "p[q8_S]", "p[q8_T]", "p[q8_C]",
-    "phi", "psi", "disorder",
+    "id",
+    "seq",
+    "n",
+    "rsa",
+    "asa",
+    "q3",
+    "p[q3_H]",
+    "p[q3_E]",
+    "p[q3_C]",
+    "q8",
+    "p[q8_G]",
+    "p[q8_H]",
+    "p[q8_I]",
+    "p[q8_B]",
+    "p[q8_E]",
+    "p[q8_S]",
+    "p[q8_T]",
+    "p[q8_C]",
+    "phi",
+    "psi",
+    "disorder",
 ]
 
 
@@ -51,20 +66,14 @@ def concat_csv_files(files, description: str) -> pd.DataFrame:
     if not files:
         raise FileNotFoundError(f"No files found for: {description}")
 
-    return pd.concat(
-        [pd.read_csv(file, dtype=str) for file in files],
-        ignore_index=True
-    )
+    return pd.concat([pd.read_csv(file, dtype=str) for file in files], ignore_index=True)
 
 
 def concat_netsurfp_files(files, description: str) -> pd.DataFrame:
     if not files:
         raise FileNotFoundError(f"No files found for: {description}")
 
-    return pd.concat(
-        [read_netsurfp_file(file) for file in files],
-        ignore_index=True
-    )
+    return pd.concat([read_netsurfp_file(file) for file in files], ignore_index=True)
 
 
 def load_prediction_inputs():
@@ -94,30 +103,19 @@ def load_prediction_inputs():
     iedb_data = pd.read_csv(IEDB_DIR / "wrangled_IEDB.csv", dtype=str)
 
     print("Loading NetSurfP IEDB predictions...")
-    netsurfp_iedb_files = sorted(
-        netsurfp_dir.glob("netsurfp_IEDB_prediction_*.csv")
-    )
+    netsurfp_iedb_files = sorted(netsurfp_dir.glob("netsurfp_IEDB_prediction_*.csv"))
 
-    netsurfp_iedb = concat_netsurfp_files(
-        netsurfp_iedb_files,
-        "NetSurfP IEDB predictions"
-    )
+    netsurfp_iedb = concat_netsurfp_files(netsurfp_iedb_files, "NetSurfP IEDB predictions")
 
     print("Loading NetSurfP pathogen predictions...")
-    netsurfp_pathogen_files = sorted(
-        netsurfp_dir.glob("netsurfp_pathogen_prediction_*.csv")
-    )
+    netsurfp_pathogen_files = sorted(netsurfp_dir.glob("netsurfp_pathogen_prediction_*.csv"))
 
     netsurfp_pathogen = concat_netsurfp_files(
-        netsurfp_pathogen_files,
-        "NetSurfP pathogen predictions"
+        netsurfp_pathogen_files, "NetSurfP pathogen predictions"
     )
 
     print("Loading DeepLoc IEDB predictions...")
-    deeploc_iedb = pd.read_csv(
-        deeploc_dir / "deeploc_IEDB_prediction.csv",
-        dtype=str
-    )
+    deeploc_iedb = pd.read_csv(deeploc_dir / "deeploc_IEDB_prediction.csv", dtype=str)
 
     if use_gram:
         deeploc_pathogen = concat_csv_files(
@@ -169,95 +167,56 @@ def clean_prediction_ids(
         deeploc_pathogen,
     ]:
         df.columns = df.columns.str.strip()
-        df.drop(
-            columns=df.columns[df.columns.str.contains("^Unnamed")],
-            inplace=True
-        )
+        df.drop(columns=df.columns[df.columns.str.contains("^Unnamed")], inplace=True)
 
     match_df["Pathogen_Protein_ID_clean"] = (
-        match_df["Pathogen_Protein_ID"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
+        match_df["Pathogen_Protein_ID"].astype("string").str.strip().str.upper()
     )
 
     match_df["IEDB_Protein_ID_clean"] = (
-        match_df["IEDB_Protein_ID"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
+        match_df["IEDB_Protein_ID"].astype("string").str.strip().str.upper()
     )
 
     protein_sequences["Protein_ID_clean"] = (
-        protein_sequences["Protein_ID"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
+        protein_sequences["Protein_ID"].astype("string").str.strip().str.upper()
     )
 
     if protein_sequences["Protein_ID_clean"].isna().any():
         raise ValueError("protein_sequences.csv contains missing Protein_IDs.")
 
     if protein_sequences["Protein_ID_clean"].duplicated().any():
-        raise ValueError(
-            "protein_sequences.csv must contain one row per Protein_ID."
-        )
+        raise ValueError("protein_sequences.csv must contain one row per Protein_ID.")
 
     required_manifest_cols = {"Prediction_ID", "Protein_ID", "Gram_status"}
     missing_manifest_cols = required_manifest_cols - set(deeploc_manifest.columns)
     if missing_manifest_cols:
         raise ValueError(
-            "DeepLoc manifest is missing columns: "
-            + ", ".join(sorted(missing_manifest_cols))
+            "DeepLoc manifest is missing columns: " + ", ".join(sorted(missing_manifest_cols))
         )
 
     deeploc_manifest["Prediction_ID_clean"] = (
-        deeploc_manifest["Prediction_ID"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
+        deeploc_manifest["Prediction_ID"].astype("string").str.strip().str.upper()
     )
     deeploc_manifest["Protein_ID_clean"] = (
-        deeploc_manifest["Protein_ID"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
+        deeploc_manifest["Protein_ID"].astype("string").str.strip().str.upper()
     )
     deeploc_manifest["Gram_status"] = (
-        deeploc_manifest["Gram_status"]
-        .astype("string")
-        .str.strip()
-        .str.lower()
+        deeploc_manifest["Gram_status"].astype("string").str.strip().str.lower()
     )
 
     manifest_keys = ["Protein_ID_clean", "Gram_status"]
     if deeploc_manifest[manifest_keys].isna().any(axis=None):
         raise ValueError("DeepLoc manifest contains missing protein or Gram keys.")
     if deeploc_manifest.duplicated(manifest_keys).any():
-        raise ValueError(
-            "DeepLoc manifest has duplicate Protein_ID + Gram_status rows."
-        )
+        raise ValueError("DeepLoc manifest has duplicate Protein_ID + Gram_status rows.")
     if deeploc_manifest["Prediction_ID_clean"].duplicated().any():
         raise ValueError("DeepLoc manifest contains duplicate Prediction_IDs.")
 
-    iedb_data["Protein_ID_clean"] = (
-        iedb_data["Protein_ID"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
-    )
+    iedb_data["Protein_ID_clean"] = iedb_data["Protein_ID"].astype("string").str.strip().str.upper()
 
-    iedb_data["Assay_ID"] = (
-        iedb_data["Assay_ID"]
-        .astype("string")
-        .str.strip()
-    )
+    iedb_data["Assay_ID"] = iedb_data["Assay_ID"].astype("string").str.strip()
 
-    match_df["Assay_ID"] = (
-        match_df["Assay_ID"]
-        .astype("string")
-        .str.strip()
-    )
+    match_df["Assay_ID"] = match_df["Assay_ID"].astype("string").str.strip()
 
     netsurfp_iedb["Protein_ID_clean"] = (
         netsurfp_iedb["id"]
@@ -281,10 +240,7 @@ def clean_prediction_ids(
     )
 
     deeploc_pathogen["Prediction_ID_clean"] = (
-        deeploc_pathogen["ACC"]
-        .astype("string")
-        .str.strip()
-        .str.upper()
+        deeploc_pathogen["ACC"].astype("string").str.strip().str.upper()
     )
 
     return (
@@ -321,35 +277,22 @@ def add_input_metadata(
         ]
     ].copy()
 
-    pathogen_meta["Pathogen_Protein_Length"] = (
-        pathogen_meta["Sequence"]
-        .astype("string")
-        .str.len()
-    )
+    pathogen_meta["Pathogen_Protein_Length"] = pathogen_meta["Sequence"].astype("string").str.len()
 
-    pathogen_meta = (
-        pathogen_meta
-        .drop(columns="Sequence")
-    )
+    pathogen_meta = pathogen_meta.drop(columns="Sequence")
 
     before_rows = len(match_df)
 
-    match_df = (
-        match_df
-        .merge(
-            pathogen_meta,
-            how="left",
-            left_on="Pathogen_Protein_ID_clean",
-            right_on="Protein_ID_clean",
-            validate="many_to_one",
-        )
-        .drop(columns="Protein_ID_clean")
-    )
+    match_df = match_df.merge(
+        pathogen_meta,
+        how="left",
+        left_on="Pathogen_Protein_ID_clean",
+        right_on="Protein_ID_clean",
+        validate="many_to_one",
+    ).drop(columns="Protein_ID_clean")
 
     if len(match_df) != before_rows:
-        raise RuntimeError(
-            "Pathogen metadata merge changed the number of match rows."
-        )
+        raise RuntimeError("Pathogen metadata merge changed the number of match rows.")
 
     if match_df["Pathogen_Protein_Length"].isna().any():
         missing = (
@@ -361,22 +304,18 @@ def add_input_metadata(
             .unique()[:10]
         )
         raise ValueError(
-            "Matched pathogen proteins missing from protein_sequences.csv: "
-            + ", ".join(missing)
+            "Matched pathogen proteins missing from protein_sequences.csv: " + ", ".join(missing)
         )
 
     # ------------------------------------------------------------
     # IEDB MHC restriction
     # ------------------------------------------------------------
-    iedb_meta = (
-        iedb_data[
-            [
-                "Assay_ID",
-                "MHC_restriction",
-            ]
+    iedb_meta = iedb_data[
+        [
+            "Assay_ID",
+            "MHC_restriction",
         ]
-        .drop_duplicates(subset="Assay_ID")
-    )
+    ].drop_duplicates(subset="Assay_ID")
 
     before_rows = len(match_df)
 
@@ -388,9 +327,7 @@ def add_input_metadata(
     )
 
     if len(match_df) != before_rows:
-        raise RuntimeError(
-            "IEDB metadata merge changed the number of match rows."
-        )
+        raise RuntimeError("IEDB metadata merge changed the number of match rows.")
 
     return match_df
 
@@ -402,42 +339,22 @@ def check_prediction_coverage(
     deeploc_iedb: pd.DataFrame,
     deeploc_pathogen: pd.DataFrame,
 ) -> None:
-    matched_iedb_ids = set(
-        match_df["IEDB_Protein_ID_clean"]
-        .dropna()
-        .tolist()
+    matched_iedb_ids = set(match_df["IEDB_Protein_ID_clean"].dropna().tolist())
+
+    matched_pathogen_ids = set(match_df["Pathogen_Protein_ID_clean"].dropna().tolist())
+
+    expected_pathogen_prediction_ids = set(match_df["Prediction_ID_clean"].dropna().tolist())
+
+    missing_netsurfp_iedb = matched_iedb_ids - set(netsurfp_iedb["Protein_ID_clean"].dropna())
+
+    missing_netsurfp_pathogen = matched_pathogen_ids - set(
+        netsurfp_pathogen["Protein_ID_clean"].dropna()
     )
 
-    matched_pathogen_ids = set(
-        match_df["Pathogen_Protein_ID_clean"]
-        .dropna()
-        .tolist()
-    )
+    missing_deeploc_iedb = matched_iedb_ids - set(deeploc_iedb["Protein_ID_clean"].dropna())
 
-    expected_pathogen_prediction_ids = set(
-        match_df["Prediction_ID_clean"]
-        .dropna()
-        .tolist()
-    )
-
-    missing_netsurfp_iedb = (
-        matched_iedb_ids -
-        set(netsurfp_iedb["Protein_ID_clean"].dropna())
-    )
-
-    missing_netsurfp_pathogen = (
-        matched_pathogen_ids -
-        set(netsurfp_pathogen["Protein_ID_clean"].dropna())
-    )
-
-    missing_deeploc_iedb = (
-        matched_iedb_ids -
-        set(deeploc_iedb["Protein_ID_clean"].dropna())
-    )
-
-    missing_deeploc_pathogen = (
-        expected_pathogen_prediction_ids -
-        set(deeploc_pathogen["Prediction_ID_clean"].dropna())
+    missing_deeploc_pathogen = expected_pathogen_prediction_ids - set(
+        deeploc_pathogen["Prediction_ID_clean"].dropna()
     )
 
     print("Expected matched IEDB proteins:", len(matched_iedb_ids))
@@ -454,17 +371,17 @@ def check_prediction_coverage(
     print("Missing from DeepLoc pathogen:", len(missing_deeploc_pathogen))
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame({
-        "IEDB_Protein_ID": sorted(missing_netsurfp_iedb)
-    }).to_csv(REPORTS_DIR / "missing_netsurfp_iedb_ids.csv", index=False)
+    pd.DataFrame({"IEDB_Protein_ID": sorted(missing_netsurfp_iedb)}).to_csv(
+        REPORTS_DIR / "missing_netsurfp_iedb_ids.csv", index=False
+    )
 
-    pd.DataFrame({
-        "Pathogen_Protein_ID": sorted(missing_netsurfp_pathogen)
-    }).to_csv(REPORTS_DIR / "missing_netsurfp_pathogen_ids.csv", index=False)
+    pd.DataFrame({"Pathogen_Protein_ID": sorted(missing_netsurfp_pathogen)}).to_csv(
+        REPORTS_DIR / "missing_netsurfp_pathogen_ids.csv", index=False
+    )
 
-    pd.DataFrame({
-        "IEDB_Protein_ID": sorted(missing_deeploc_iedb)
-    }).to_csv(REPORTS_DIR / "missing_deeploc_iedb_ids.csv", index=False)
+    pd.DataFrame({"IEDB_Protein_ID": sorted(missing_deeploc_iedb)}).to_csv(
+        REPORTS_DIR / "missing_deeploc_iedb_ids.csv", index=False
+    )
 
     missing_deeploc_pathogen_df = (
         match_df.loc[
@@ -476,13 +393,17 @@ def check_prediction_coverage(
             ],
         ]
         .drop_duplicates()
-        .rename(columns={
-            "Prediction_ID_clean": "Prediction_ID",
-            "Pathogen_Protein_ID_clean": "Protein_ID",
-        })
+        .rename(
+            columns={
+                "Prediction_ID_clean": "Prediction_ID",
+                "Pathogen_Protein_ID_clean": "Protein_ID",
+            }
+        )
         .sort_values("Prediction_ID")
     )
-    missing_deeploc_pathogen_df.to_csv(REPORTS_DIR / "missing_deeploc_pathogen_ids.csv", index=False)
+    missing_deeploc_pathogen_df.to_csv(
+        REPORTS_DIR / "missing_deeploc_pathogen_ids.csv", index=False
+    )
 
 
 def add_pathogen_prediction_ids(
@@ -490,9 +411,7 @@ def add_pathogen_prediction_ids(
     deeploc_manifest: pd.DataFrame,
 ) -> pd.DataFrame:
     before_rows = len(match_df)
-    manifest = deeploc_manifest[
-        ["Protein_ID_clean", "Gram_status", "Prediction_ID_clean"]
-    ]
+    manifest = deeploc_manifest[["Protein_ID_clean", "Gram_status", "Prediction_ID_clean"]]
 
     match_df = match_df.merge(
         manifest,
@@ -517,8 +436,7 @@ def add_pathogen_prediction_ids(
             .apply(lambda row: f"{row.iloc[0]} ({row.iloc[1]})", axis=1)
         )
         raise ValueError(
-            "Matched protein/Gram pairs missing from the DeepLoc manifest: "
-            + ", ".join(examples)
+            "Matched protein/Gram pairs missing from the DeepLoc manifest: " + ", ".join(examples)
         )
 
     return match_df
@@ -536,9 +454,7 @@ def unique_prediction_metadata(
 
     if not conflicts.empty:
         examples = ", ".join(conflicts.index.astype(str)[:10])
-        raise ValueError(
-            f"Conflicting {description} predictions for: {examples}"
-        )
+        raise ValueError(f"Conflicting {description} predictions for: {examples}")
 
     return metadata.drop_duplicates(key)
 
@@ -553,18 +469,14 @@ def add_deeploc_metadata(
         key="Protein_ID_clean",
         value="Localizations",
         description="IEDB DeepLoc",
-    ).rename(
-        columns={"Localizations": "IEDB_prot_location"}
-    )
+    ).rename(columns={"Localizations": "IEDB_prot_location"})
 
     pathogen_location_meta = unique_prediction_metadata(
         deeploc_pathogen,
         key="Prediction_ID_clean",
         value="Localization",
         description="pathogen DeepLoc",
-    ).rename(
-        columns={"Localization": "pathogen_prot_location"}
-    )
+    ).rename(columns={"Localization": "pathogen_prot_location"})
 
     before_rows = len(match_df)
     match_df_meta = match_df.merge(
@@ -574,16 +486,13 @@ def add_deeploc_metadata(
         validate="many_to_one",
     )
 
-    match_df_meta = (
-        match_df_meta.merge(
-            iedb_location_meta,
-            how="left",
-            left_on="IEDB_Protein_ID_clean",
-            right_on="Protein_ID_clean",
-            validate="many_to_one",
-        )
-        .drop(columns=["Protein_ID_clean", "Gram_status", "Prediction_ID_clean"])
-    )
+    match_df_meta = match_df_meta.merge(
+        iedb_location_meta,
+        how="left",
+        left_on="IEDB_Protein_ID_clean",
+        right_on="Protein_ID_clean",
+        validate="many_to_one",
+    ).drop(columns=["Protein_ID_clean", "Gram_status", "Prediction_ID_clean"])
 
     if len(match_df_meta) != before_rows:
         raise RuntimeError("DeepLoc merges changed the number of match rows.")
@@ -611,15 +520,11 @@ def prepare_numeric_columns(
 
     for col in coordinate_cols:
         if col in match_df_meta.columns:
-            match_df_meta[col] = pd.to_numeric(
-                match_df_meta[col],
-                errors="coerce"
-            )
+            match_df_meta[col] = pd.to_numeric(match_df_meta[col], errors="coerce")
 
     if "Pathogen_Protein_Length" in match_df_meta.columns:
         match_df_meta["Pathogen_Protein_Length"] = pd.to_numeric(
-            match_df_meta["Pathogen_Protein_Length"],
-            errors="coerce"
+            match_df_meta["Pathogen_Protein_Length"], errors="coerce"
         )
 
     return match_df_meta, netsurfp_iedb, netsurfp_pathogen
@@ -633,18 +538,12 @@ def build_rsa_lookup(netsurfp_df: pd.DataFrame) -> dict:
     This avoids huge row expansion from merging every match row
     with every residue row for the same protein.
     """
-    netsurfp_df = netsurfp_df.dropna(
-        subset=["Protein_ID_clean", "n", "rsa"]
-    ).copy()
+    netsurfp_df = netsurfp_df.dropna(subset=["Protein_ID_clean", "n", "rsa"]).copy()
 
     rsa_lookup = {}
 
     for protein_id, group in netsurfp_df.groupby("Protein_ID_clean"):
-        rsa_lookup[protein_id] = (
-            group[["n", "rsa"]]
-            .sort_values("n")
-            .reset_index(drop=True)
-        )
+        rsa_lookup[protein_id] = group[["n", "rsa"]].sort_values("n").reset_index(drop=True)
 
     return rsa_lookup
 
@@ -674,10 +573,7 @@ def mean_rsa_for_region(
 
     rsa_df = rsa_lookup[protein_id]
 
-    region_rsa = rsa_df.loc[
-        rsa_df["n"].between(start, end),
-        "rsa"
-    ]
+    region_rsa = rsa_df.loc[rsa_df["n"].between(start, end), "rsa"]
 
     if region_rsa.empty:
         return None
@@ -752,14 +648,8 @@ def print_final_diagnostics(match_df_meta: pd.DataFrame) -> None:
     print("Rows:", len(match_df_meta))
 
     print("\nUnique IDs:")
-    print(
-        "Unique pathogen proteins:",
-        match_df_meta["Pathogen_Protein_ID_clean"].nunique()
-    )
-    print(
-        "Unique IEDB proteins:",
-        match_df_meta["IEDB_Protein_ID_clean"].nunique()
-    )
+    print("Unique pathogen proteins:", match_df_meta["Pathogen_Protein_ID_clean"].nunique())
+    print("Unique IEDB proteins:", match_df_meta["IEDB_Protein_ID_clean"].nunique())
 
     if "Assay_ID" in match_df_meta.columns:
         print("Unique assays:", match_df_meta["Assay_ID"].nunique())
@@ -770,46 +660,31 @@ def print_final_diagnostics(match_df_meta: pd.DataFrame) -> None:
     print("\nInput metadata merge coverage:")
 
     if "Pathogen_Organism" in match_df_meta.columns:
-        print(
-            "Pathogen organism missing:",
-            match_df_meta["Pathogen_Organism"].isna().sum()
-        )
+        print("Pathogen organism missing:", match_df_meta["Pathogen_Organism"].isna().sum())
 
     if "Pathogen_Protein_Length" in match_df_meta.columns:
         print(
             "Pathogen protein length missing:",
-            match_df_meta["Pathogen_Protein_Length"].isna().sum()
+            match_df_meta["Pathogen_Protein_Length"].isna().sum(),
         )
 
     if "MHC_restriction" in match_df_meta.columns:
-        print(
-            "IEDB MHC restriction missing:",
-            match_df_meta["MHC_restriction"].isna().sum()
-        )
+        print("IEDB MHC restriction missing:", match_df_meta["MHC_restriction"].isna().sum())
 
     print("\nDeepLoc merge coverage:")
-    print(
-        "Pathogen location missing:",
-        match_df_meta["pathogen_prot_location"].isna().sum()
-    )
-    print(
-        "IEDB location missing:",
-        match_df_meta["IEDB_prot_location"].isna().sum()
-    )
+    print("Pathogen location missing:", match_df_meta["pathogen_prot_location"].isna().sum())
+    print("IEDB location missing:", match_df_meta["IEDB_prot_location"].isna().sum())
 
     print("\nNetSurfP RSA coverage:")
     print(
         "Pathogen matched peptide RSA missing:",
-        match_df_meta["rsa_pathogen_peptide_mean"].isna().sum()
+        match_df_meta["rsa_pathogen_peptide_mean"].isna().sum(),
     )
     print(
         "IEDB matched region RSA missing:",
-        match_df_meta["rsa_iedb_matched_region_mean"].isna().sum()
+        match_df_meta["rsa_iedb_matched_region_mean"].isna().sum(),
     )
-    print(
-        "IEDB full epitope RSA missing:",
-        match_df_meta["rsa_epitope_mean"].isna().sum()
-    )
+    print("IEDB full epitope RSA missing:", match_df_meta["rsa_epitope_mean"].isna().sum())
 
 
 def main() -> None:
@@ -883,7 +758,7 @@ def main() -> None:
 
     print_final_diagnostics(match_df_meta)
 
-    output_path = (MATCHING_DIR / "iedb_match_regions_long_metadata.csv")
+    output_path = MATCHING_DIR / "iedb_match_regions_long_metadata.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     match_df_meta.to_csv(output_path, index=False)
 

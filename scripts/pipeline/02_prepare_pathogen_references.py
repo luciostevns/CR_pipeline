@@ -27,37 +27,23 @@ def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
         dtype=str,
     )
 
-    proteome = pd.concat(
-        [referenced_proteome, other_proteome],
-        ignore_index=True
-    )
+    proteome = pd.concat([referenced_proteome, other_proteome], ignore_index=True)
 
     return pathogen_ref, proteome
 
 
-def clean_merge_ids(pathogen_ref: pd.DataFrame, proteome: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def clean_merge_ids(
+    pathogen_ref: pd.DataFrame, proteome: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    proteome = proteome.dropna(subset=["Proteome Id", "Genome assembly ID"]).copy()
 
-    proteome = proteome.dropna(
-        subset=["Proteome Id", "Genome assembly ID"]
-    ).copy()
-
-    pathogen_ref = pathogen_ref.dropna(
-        subset=["Assembly"]
-    ).copy()
+    pathogen_ref = pathogen_ref.dropna(subset=["Assembly"]).copy()
 
     proteome["Genome assembly ID"] = (
-        proteome["Genome assembly ID"]
-        .astype(str)
-        .str.strip()
-        .str.upper()
+        proteome["Genome assembly ID"].astype(str).str.strip().str.upper()
     )
 
-    pathogen_ref["Assembly"] = (
-        pathogen_ref["Assembly"]
-        .astype(str)
-        .str.strip()
-        .str.upper()
-    )
+    pathogen_ref["Assembly"] = pathogen_ref["Assembly"].astype(str).str.strip().str.upper()
 
     return pathogen_ref, proteome
 
@@ -70,15 +56,12 @@ def filter_pathogenic_proteomes(pathogen_ref: pd.DataFrame, proteome: pd.DataFra
 
     valid_assemblies = set(pathogen_ref["Assembly"])
 
-    pathogenic_proteomes = proteome[
-        proteome["Genome assembly ID"].isin(valid_assemblies)
-    ].copy()
+    pathogenic_proteomes = proteome[proteome["Genome assembly ID"].isin(valid_assemblies)].copy()
 
     return pathogenic_proteomes
 
 
 def make_base_proteome_metadata(pathogenic_proteomes: pd.DataFrame) -> pd.DataFrame:
-
     proteome_metadata = pathogenic_proteomes[
         ["Proteome Id", "Genome assembly ID", "Protein count"]
     ].copy()
@@ -105,15 +88,8 @@ def fetch_all_proteome_metadata(proteome_ids: pd.Series) -> pd.DataFrame:
 
     print("Fetching Scientific_name / Genus_species / Strain from UniProt REST...")
 
-    for proteome_id in tqdm(
-        proteome_ids,
-        desc="Fetching proteome metadata"
-    ):
-
-        meta = fetch_proteome_metadata(
-            proteome_id,
-            session=session
-        )
+    for proteome_id in tqdm(proteome_ids, desc="Fetching proteome metadata"):
+        meta = fetch_proteome_metadata(proteome_id, session=session)
 
         rest_metadata.append(meta)
 
@@ -123,39 +99,23 @@ def fetch_all_proteome_metadata(proteome_ids: pd.Series) -> pd.DataFrame:
 
 
 def main() -> None:
-
     pathogen_ref, proteome = load_input_data()
 
-    pathogen_ref, proteome = clean_merge_ids(
-        pathogen_ref=pathogen_ref,
-        proteome=proteome
-    )
+    pathogen_ref, proteome = clean_merge_ids(pathogen_ref=pathogen_ref, proteome=proteome)
 
     print(f"Total proteome entries before filtering: {len(proteome)}")
 
-    pathogenic_proteomes = filter_pathogenic_proteomes(
-        pathogen_ref=pathogen_ref,
-        proteome=proteome
-    )
+    pathogenic_proteomes = filter_pathogenic_proteomes(pathogen_ref=pathogen_ref, proteome=proteome)
 
     print(
-        "Proteome entries after filtering for pathogenic assemblies: "
-        f"{len(pathogenic_proteomes)}"
+        f"Proteome entries after filtering for pathogenic assemblies: {len(pathogenic_proteomes)}"
     )
 
-    proteome_metadata = make_base_proteome_metadata(
-        pathogenic_proteomes
-    )
+    proteome_metadata = make_base_proteome_metadata(pathogenic_proteomes)
 
-    rest_metadata_df = fetch_all_proteome_metadata(
-        proteome_metadata["Proteome_ID"]
-    )
+    rest_metadata_df = fetch_all_proteome_metadata(proteome_metadata["Proteome_ID"])
 
-    proteome_metadata = proteome_metadata.merge(
-        rest_metadata_df,
-        how="left",
-        on="Proteome_ID"
-    )
+    proteome_metadata = proteome_metadata.merge(rest_metadata_df, how="left", on="Proteome_ID")
 
     proteome_metadata = proteome_metadata[
         [
@@ -168,38 +128,24 @@ def main() -> None:
         ]
     ]
 
-    pathogenic_output = (
-        PROTEOMES_DIR / "pathogenic_bacteria_proteome.csv"
-    )
+    pathogenic_output = PROTEOMES_DIR / "pathogenic_bacteria_proteome.csv"
 
-    proteome_ids_output = (
-        PROTEOMES_DIR / "proteome_ids.csv"
-    )
+    proteome_ids_output = PROTEOMES_DIR / "proteome_ids.csv"
 
     PROTEOMES_DIR.mkdir(parents=True, exist_ok=True)
     proteome_metadata.to_csv(pathogenic_output, index=False)
 
     proteome_metadata[["Proteome_ID"]].to_csv(proteome_ids_output, index=False)
 
-    total_protein_count = pd.to_numeric(
-        proteome_metadata["Protein_Count"],
-        errors="coerce"
-    ).sum()
+    total_protein_count = pd.to_numeric(proteome_metadata["Protein_Count"], errors="coerce").sum()
 
-    matching_ids = (
-        set(proteome["Genome assembly ID"])
-        & set(pathogen_ref["Assembly"])
-    )
+    matching_ids = set(proteome["Genome assembly ID"]) & set(pathogen_ref["Assembly"])
 
     print(f"Total annotated protein count: {total_protein_count}")
     print(f"Number of matching Assembly IDs: {len(matching_ids)}")
 
     print("\nMissing values:")
-    print(
-        proteome_metadata[
-            ["Scientific_name", "Genus_species", "Strain"]
-        ].isna().sum()
-    )
+    print(proteome_metadata[["Scientific_name", "Genus_species", "Strain"]].isna().sum())
 
     print("Saved:")
     print(f"- {pathogenic_output}")

@@ -1,6 +1,6 @@
 # CR_pipeline cleanup roadmap
 
-**Current step — Phase 5, Python formatting and linting.** Phase 1 passed in an isolated pip and venv environment. The original .venv remains unchanged.
+**Current step — Phase 4, review test gaps.** Prioritize tests that catch likely regressions. Use terminal coverage only when useful, with no percentage target.
 
 R and Quarto work is deferred across all phases while a possible Python migration is under consideration. Leave the existing R files and environment unchanged. Revisit phases 2 and 7 after that decision.
 
@@ -61,6 +61,13 @@ The old environment and the previous 117-entry export are the baseline. The new 
 - [x] Include the existing FASTA regression tests and add a GitHub Actions workflow.
 
 **Verification** — 29 tests passed locally and in a disposable source copy without data or results. The latter used the isolated environment’s dependencies and the copied source via PYTHONPATH. Ruff passed for tests. The hosted workflow has not yet run.
+
+- [x] Install development tools in the project .venv and configure coverage for all Python scripts.
+- [x] Record the baseline. All 29 tests passed. Shared modules covered 91/95 statements, pipeline scripts 61/1,026 and analysis scripts 0/158. Overall coverage was 152/1,279 (12%).
+- [ ] Review untested scripts and prioritize software checks for file handling, validation and error reporting.
+- [ ] Expand offline tests and compare the results with the baseline before Phase 5.
+
+First pipeline test batch — five offline tests for CSV handling, duplicate keys and missing text in steps 07 and 08. All 34 tests passed. Steps 01–05 still lack direct tests.
 
 ## 5. Formatting and linting
 

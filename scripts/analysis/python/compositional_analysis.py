@@ -2,7 +2,7 @@
 
 import matplotlib.pyplot as plt
 import pandas as pd
-import pycodamath  # Registers the DataFrame .coda accessor.
+import pycodamath  # noqa: F401 — Registers the DataFrame .coda accessor.
 
 from crossreactivity.paths import (
     BACKGROUND_DIR,
@@ -11,17 +11,18 @@ from crossreactivity.paths import (
 )
 from crossreactivity.utils import clean_id
 
-
 LOCATIONS = [
-    "Cell wall & surface", "Extracellular", "Cytoplasmic",
-    "Cytoplasmic Membrane", "Outer Membrane", "Periplasmic",
+    "Cell wall & surface",
+    "Extracellular",
+    "Cytoplasmic",
+    "Cytoplasmic Membrane",
+    "Outer Membrane",
+    "Periplasmic",
 ]
 
 
 def location_counts(df, name):
-    df = df.loc[df["Length"].between(20, 6000)].dropna(
-        subset=["Protein_ID", "Localization"]
-    ).copy()
+    df = df.loc[df["Length"].between(20, 6000)].dropna(subset=["Protein_ID", "Localization"]).copy()
     df["Localization"] = df["Localization"].str.strip()
     if not set(df["Localization"]).issubset(LOCATIONS):
         raise ValueError(f"Unexpected localization labels in {name}")
@@ -38,11 +39,13 @@ def main():
     matched = pd.read_csv(
         PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv",
         dtype=str,
-    ).rename(columns={
-        "Pathogen_Protein_ID": "Protein_ID",
-        "Pathogen_Protein_Length": "Length",
-        "pathogen_prot_location": "Localization",
-    })
+    ).rename(
+        columns={
+            "Pathogen_Protein_ID": "Protein_ID",
+            "Pathogen_Protein_Length": "Length",
+            "pathogen_prot_location": "Localization",
+        }
+    )
     background = pd.read_csv(
         BACKGROUND_DIR / "background_predictions.csv",
         dtype=str,
@@ -56,10 +59,12 @@ def main():
         raise ValueError("Missing background probabilities")
     background["Localization"] = probabilities.idxmax(axis=1)
 
-    counts = pd.DataFrame({
-        "Background": location_counts(background, "Background"),
-        "Matched": location_counts(matched, "Matched"),
-    }).T
+    counts = pd.DataFrame(
+        {
+            "Background": location_counts(background, "Background"),
+            "Matched": location_counts(matched, "Matched"),
+        }
+    ).T
     percentages = counts.div(counts.sum(axis=1), axis=0) * 100
     # Rows are groups; columns are the six compositional parts.
     # Pass counts so the package's zero handling uses the actual sample sizes.
@@ -68,7 +73,7 @@ def main():
     print("\nCLR coordinates:")
     print(clr.round(3).to_string())
 
-    colors = plt.get_cmap("tab10").colors[:len(LOCATIONS)]
+    colors = plt.get_cmap("tab10").colors[: len(LOCATIONS)]
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     percentages.plot.bar(stacked=True, color=colors, ax=axes[0], legend=False)
     axes[0].set(ylabel="%", xlabel="", ylim=(0, 100))

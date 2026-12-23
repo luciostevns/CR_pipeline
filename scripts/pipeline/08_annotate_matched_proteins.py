@@ -8,7 +8,6 @@ from urllib3.util.retry import Retry
 
 from crossreactivity.paths import MATCHING_DIR, PROCESSED_DIR
 
-
 INPUT_PATH = MATCHING_DIR / "iedb_match_regions_long_metadata.csv"
 
 # This occurrence-level lookup deliberately uses a new filename. The previous
@@ -73,12 +72,7 @@ def missing_text(series: pd.Series) -> pd.Series:
     """Return True for missing or blank text values."""
     cleaned = series.fillna("").astype(str).str.strip()
 
-    return (
-        cleaned.eq("")
-        | cleaned.str.casefold().isin(
-            {"na", "nan", "none", "null"}
-        )
-    )
+    return cleaned.eq("") | cleaned.str.casefold().isin({"na", "nan", "none", "null"})
 
 
 def normalize_identifier(value) -> str:
@@ -117,18 +111,16 @@ def candidate_proteome_ids(candidate: dict) -> set[str]:
     proteome = candidate.get("proteome")
 
     if isinstance(proteome, dict):
-        values.extend([
-            proteome.get("id"),
-            proteome.get("proteomeId"),
-        ])
+        values.extend(
+            [
+                proteome.get("id"),
+                proteome.get("proteomeId"),
+            ]
+        )
     elif proteome is not None:
         values.append(proteome)
 
-    return {
-        normalize_identifier(value)
-        for value in values
-        if normalize_identifier(value)
-    }
+    return {normalize_identifier(value) for value in values if normalize_identifier(value)}
 
 
 def same_species(candidate: dict, species: str) -> bool:
@@ -181,10 +173,12 @@ def make_session() -> requests.Session:
     session.mount("https://", adapter)
     session.mount("http://", adapter)
 
-    session.headers.update({
-        "Accept": "application/json",
-        "User-Agent": "crossreactivity-uniparc-lookup/2.0",
-    })
+    session.headers.update(
+        {
+            "Accept": "application/json",
+            "User-Agent": "crossreactivity-uniparc-lookup/2.0",
+        }
+    )
 
     return session
 
@@ -195,18 +189,11 @@ def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
     missing_cols = required_cols - set(match_df.columns)
 
     if missing_cols:
-        raise KeyError(
-            "Missing required columns: "
-            + ", ".join(sorted(missing_cols))
-        )
+        raise KeyError("Missing required columns: " + ", ".join(sorted(missing_cols)))
 
     working = match_df[TARGET_COLS].copy()
-    working["Pathogen_Protein_ID"] = (
-        working["Pathogen_Protein_ID"].map(normalize_identifier)
-    )
-    working["Proteome_ID"] = working["Proteome_ID"].map(
-        normalize_identifier
-    )
+    working["Pathogen_Protein_ID"] = working["Pathogen_Protein_ID"].map(normalize_identifier)
+    working["Proteome_ID"] = working["Proteome_ID"].map(normalize_identifier)
 
     is_uniparc = working["Pathogen_Protein_ID"].str.startswith("UPI")
 
@@ -214,14 +201,10 @@ def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
 
     if missing_proteome.any():
         examples = (
-            working.loc[missing_proteome, "Pathogen_Protein_ID"]
-            .drop_duplicates()
-            .head(20)
-            .tolist()
+            working.loc[missing_proteome, "Pathogen_Protein_ID"].drop_duplicates().head(20).tolist()
         )
         raise ValueError(
-            "Matched UniParc rows are missing Proteome_ID. Examples: "
-            + ", ".join(examples)
+            "Matched UniParc rows are missing Proteome_ID. Examples: " + ", ".join(examples)
         )
 
     missing_names = (
@@ -232,10 +215,7 @@ def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
 
     if missing_names.any():
         examples = (
-            working.loc[missing_names, KEY_COLS]
-            .drop_duplicates()
-            .head(20)
-            .to_dict("records")
+            working.loc[missing_names, KEY_COLS].drop_duplicates().head(20).to_dict("records")
         )
         raise ValueError(
             "Matched UniParc occurrences lack both scientific and species "
@@ -244,9 +224,8 @@ def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
 
     targets = working.loc[is_uniparc].drop_duplicates().copy()
 
-    conflict_counts = (
-        targets.groupby(KEY_COLS, dropna=False)[TARGET_CONTEXT_COLS]
-        .nunique(dropna=True)
+    conflict_counts = targets.groupby(KEY_COLS, dropna=False)[TARGET_CONTEXT_COLS].nunique(
+        dropna=True
     )
     conflicting = conflict_counts.gt(1).any(axis=1)
 
@@ -259,8 +238,7 @@ def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
         )
 
     targets = (
-        targets
-        .sort_values(KEY_COLS)
+        targets.sort_values(KEY_COLS)
         .drop_duplicates(subset=KEY_COLS, keep="first")
         .reset_index(drop=True)
     )
@@ -290,9 +268,7 @@ def fetch_uniprotkb_cross_references(
         )
         response.raise_for_status()
 
-        cross_references.extend(
-            response.json().get("results", [])
-        )
+        cross_references.extend(response.json().get("results", []))
 
         url = response.links.get("next", {}).get("url")
         params = None
@@ -307,10 +283,7 @@ def active_accession_candidates(
     return [
         candidate
         for candidate in cross_references
-        if (
-            candidate.get("active") is True
-            and clean_text(candidate.get("id"))
-        )
+        if (candidate.get("active") is True and clean_text(candidate.get("id")))
     ]
 
 
@@ -332,9 +305,7 @@ def resolve_for_occurrence(
         }
 
     target_proteome = normalize_identifier(target["Proteome_ID"])
-    target_scientific_name = normalize_name(
-        target["Pathogen_Scientific_name"]
-    )
+    target_scientific_name = normalize_name(target["Pathogen_Scientific_name"])
     target_species = clean_text(target["Pathogen_Organism"])
 
     proteome_matches = [
@@ -352,8 +323,7 @@ def resolve_for_occurrence(
             for candidate in active_candidates
             if (
                 target_scientific_name
-                and normalize_name(candidate_organism(candidate))
-                == target_scientific_name
+                and normalize_name(candidate_organism(candidate)) == target_scientific_name
             )
         ]
 
@@ -425,17 +395,10 @@ def load_existing_lookup() -> pd.DataFrame:
         )
 
     lookup = lookup[LOOKUP_COLS].copy()
-    lookup["Pathogen_Protein_ID"] = (
-        lookup["Pathogen_Protein_ID"].map(normalize_identifier)
-    )
-    lookup["Proteome_ID"] = lookup["Proteome_ID"].map(
-        normalize_identifier
-    )
+    lookup["Pathogen_Protein_ID"] = lookup["Pathogen_Protein_ID"].map(normalize_identifier)
+    lookup["Proteome_ID"] = lookup["Proteome_ID"].map(normalize_identifier)
 
-    unknown_statuses = (
-        set(lookup["Resolution_Status"].dropna().astype(str))
-        - ALL_STATUSES
-    )
+    unknown_statuses = set(lookup["Resolution_Status"].dropna().astype(str)) - ALL_STATUSES
 
     if unknown_statuses:
         raise ValueError(
@@ -444,8 +407,7 @@ def load_existing_lookup() -> pd.DataFrame:
         )
 
     return (
-        lookup
-        .drop_duplicates(subset=KEY_COLS, keep="last")
+        lookup.drop_duplicates(subset=KEY_COLS, keep="last")
         .sort_values(KEY_COLS)
         .reset_index(drop=True)
     )
@@ -467,12 +429,8 @@ def save_checkpoint(
         if col not in lookup.columns:
             lookup[col] = pd.NA
 
-    lookup["Pathogen_Protein_ID"] = (
-        lookup["Pathogen_Protein_ID"].map(normalize_identifier)
-    )
-    lookup["Proteome_ID"] = lookup["Proteome_ID"].map(
-        normalize_identifier
-    )
+    lookup["Pathogen_Protein_ID"] = lookup["Pathogen_Protein_ID"].map(normalize_identifier)
+    lookup["Proteome_ID"] = lookup["Proteome_ID"].map(normalize_identifier)
 
     lookup = (
         lookup[LOOKUP_COLS]
@@ -498,8 +456,7 @@ def retrieve_mappings(targets: pd.DataFrame) -> pd.DataFrame:
     )
 
     pending_mask = ~targets.apply(
-        lambda row: tuple(row[col] for col in KEY_COLS)
-        in completed_keys,
+        lambda row: tuple(row[col] for col in KEY_COLS) in completed_keys,
         axis=1,
     )
     pending = targets.loc[pending_mask].copy()
@@ -559,13 +516,13 @@ def retrieve_mappings(targets: pd.DataFrame) -> pd.DataFrame:
                     "Error_Message": api_error,
                 }
 
-            new_rows.append({
-                "Pathogen_Protein_ID": protein_id,
-                "Proteome_ID": normalize_identifier(
-                    target["Proteome_ID"]
-                ),
-                **result,
-            })
+            new_rows.append(
+                {
+                    "Pathogen_Protein_ID": protein_id,
+                    "Proteome_ID": normalize_identifier(target["Proteome_ID"]),
+                    **result,
+                }
+            )
 
         if index % CHECKPOINT_EVERY == 0:
             existing = save_checkpoint(existing, new_rows)
@@ -589,35 +546,28 @@ def add_mappings_to_matches(
     missing_cols = required_cols - set(match_df.columns)
 
     if missing_cols:
-        raise KeyError(
-            "Missing required match-table columns: "
-            + ", ".join(sorted(missing_cols))
-        )
+        raise KeyError("Missing required match-table columns: " + ", ".join(sorted(missing_cols)))
 
     annotated = match_df.copy()
     before_rows = len(annotated)
 
-    annotated["_Pathogen_Protein_ID_key"] = (
-        annotated["Pathogen_Protein_ID"].map(normalize_identifier)
+    annotated["_Pathogen_Protein_ID_key"] = annotated["Pathogen_Protein_ID"].map(
+        normalize_identifier
     )
-    annotated["_Proteome_ID_key"] = (
-        annotated["Proteome_ID"].map(normalize_identifier)
-    )
+    annotated["_Proteome_ID_key"] = annotated["Proteome_ID"].map(normalize_identifier)
 
-    lookup_for_merge = lookup[
-        KEY_COLS + ["UniProtKB_ID", "Retrieved_Annotation"]
-    ].copy()
-    lookup_for_merge["Pathogen_Protein_ID"] = (
-        lookup_for_merge["Pathogen_Protein_ID"].map(normalize_identifier)
+    lookup_for_merge = lookup[KEY_COLS + ["UniProtKB_ID", "Retrieved_Annotation"]].copy()
+    lookup_for_merge["Pathogen_Protein_ID"] = lookup_for_merge["Pathogen_Protein_ID"].map(
+        normalize_identifier
     )
-    lookup_for_merge["Proteome_ID"] = (
-        lookup_for_merge["Proteome_ID"].map(normalize_identifier)
+    lookup_for_merge["Proteome_ID"] = lookup_for_merge["Proteome_ID"].map(normalize_identifier)
+    lookup_for_merge = lookup_for_merge.rename(
+        columns={
+            "Pathogen_Protein_ID": "_Pathogen_Protein_ID_key",
+            "Proteome_ID": "_Proteome_ID_key",
+            "UniProtKB_ID": "_Retrieved_UniProtKB_ID",
+        }
     )
-    lookup_for_merge = lookup_for_merge.rename(columns={
-        "Pathogen_Protein_ID": "_Pathogen_Protein_ID_key",
-        "Proteome_ID": "_Proteome_ID_key",
-        "UniProtKB_ID": "_Retrieved_UniProtKB_ID",
-    })
 
     annotated = annotated.merge(
         lookup_for_merge,
@@ -627,9 +577,7 @@ def add_mappings_to_matches(
     )
 
     if len(annotated) != before_rows:
-        raise RuntimeError(
-            "The occurrence lookup merge changed the number of match rows."
-        )
+        raise RuntimeError("The occurrence lookup merge changed the number of match rows.")
 
     if "UniProtKB_ID" not in annotated.columns:
         insert_at = annotated.columns.get_loc("Pathogen_Protein_ID") + 1
@@ -640,9 +588,7 @@ def add_mappings_to_matches(
         & ~missing_text(annotated["_Retrieved_UniProtKB_ID"])
         & (
             annotated["UniProtKB_ID"].map(normalize_identifier)
-            != annotated["_Retrieved_UniProtKB_ID"].map(
-                normalize_identifier
-            )
+            != annotated["_Retrieved_UniProtKB_ID"].map(normalize_identifier)
         )
     )
 
@@ -661,18 +607,16 @@ def add_mappings_to_matches(
             + examples.to_string(index=False)
         )
 
-    fill_id_mask = (
-        missing_text(annotated["UniProtKB_ID"])
-        & ~missing_text(annotated["_Retrieved_UniProtKB_ID"])
+    fill_id_mask = missing_text(annotated["UniProtKB_ID"]) & ~missing_text(
+        annotated["_Retrieved_UniProtKB_ID"]
     )
     annotated.loc[fill_id_mask, "UniProtKB_ID"] = annotated.loc[
         fill_id_mask,
         "_Retrieved_UniProtKB_ID",
     ]
 
-    fill_annotation_mask = (
-        missing_text(annotated["Pathogen_Annotation"])
-        & ~missing_text(annotated["Retrieved_Annotation"])
+    fill_annotation_mask = missing_text(annotated["Pathogen_Annotation"]) & ~missing_text(
+        annotated["Retrieved_Annotation"]
     )
     annotated.loc[
         fill_annotation_mask,
@@ -696,14 +640,8 @@ def add_mappings_to_matches(
 
     annotated = annotated.drop(columns=columns_to_drop)
 
-    print(
-        "Match rows receiving a unique UniProtKB ID: "
-        f"{fill_id_mask.sum():,}"
-    )
-    print(
-        "Match rows receiving a consensus annotation: "
-        f"{fill_annotation_mask.sum():,}"
-    )
+    print(f"Match rows receiving a unique UniProtKB ID: {fill_id_mask.sum():,}")
+    print(f"Match rows receiving a consensus annotation: {fill_annotation_mask.sum():,}")
     print(
         "Match rows still lacking annotation: "
         f"{missing_text(annotated['Pathogen_Annotation']).sum():,}"
@@ -715,11 +653,7 @@ def add_mappings_to_matches(
 def print_resolution_summary(lookup: pd.DataFrame) -> None:
     """Print occurrence-level resolution counts."""
     print("\nResolution status counts:")
-    print(
-        lookup["Resolution_Status"]
-        .value_counts(dropna=False)
-        .to_string()
-    )
+    print(lookup["Resolution_Status"].value_counts(dropna=False).to_string())
 
 
 def main() -> None:

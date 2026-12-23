@@ -62,20 +62,17 @@ def print_audit(proteins: pd.DataFrame, occurrences: pd.DataFrame) -> None:
     for source in ["UniProtKB", "UniParc"]:
         rows = proteins[proteins["Source_database"].eq(source)]
         print(
-            f"{source} rows: {len(rows):,} "
-            f"(unique Protein_IDs: {rows['Protein_ID'].nunique():,})"
+            f"{source} rows: {len(rows):,} (unique Protein_IDs: {rows['Protein_ID'].nunique():,})"
         )
 
-    known_strain = occurrences[
-        ["Protein_ID", "Genus_species", "Strain"]
-    ].dropna()
+    known_strain = occurrences[["Protein_ID", "Genus_species", "Strain"]].dropna()
     known_strain = known_strain[
         known_strain["Genus_species"].astype(str).str.strip().ne("")
         & known_strain["Strain"].astype(str).str.strip().ne("")
     ]
-    multi_strain = known_strain.groupby(
-        ["Protein_ID", "Genus_species"]
-    )["Strain"].transform("nunique").gt(1)
+    multi_strain = (
+        known_strain.groupby(["Protein_ID", "Genus_species"])["Strain"].transform("nunique").gt(1)
+    )
     print(
         "Same Protein_ID and Genus_species, different strains: "
         f"{multi_strain.sum():,} rows "
@@ -83,12 +80,8 @@ def print_audit(proteins: pd.DataFrame, occurrences: pd.DataFrame) -> None:
     )
 
     known_species = occurrences[["Protein_ID", "Genus_species"]].dropna()
-    known_species = known_species[
-        known_species["Genus_species"].astype(str).str.strip().ne("")
-    ]
-    cross_species = known_species.groupby("Protein_ID")[
-        "Genus_species"
-    ].transform("nunique").gt(1)
+    known_species = known_species[known_species["Genus_species"].astype(str).str.strip().ne("")]
+    cross_species = known_species.groupby("Protein_ID")["Genus_species"].transform("nunique").gt(1)
     print(
         "Same Protein_ID, different genus and/or species: "
         f"{cross_species.sum():,} rows "
@@ -111,12 +104,9 @@ def main() -> None:
     print_audit(proteins, raw_occurrences)
     occurrences = raw_occurrences.drop_duplicates()
 
-    sequences = (
-        proteins.groupby(["Protein_ID", "Sequence"], as_index=False, sort=False)[
-            ["Annotation", "Gene_name"]
-        ]
-        .first()
-    )
+    sequences = proteins.groupby(["Protein_ID", "Sequence"], as_index=False, sort=False)[
+        ["Annotation", "Gene_name"]
+    ].first()
     conflicts = sequences["Protein_ID"].duplicated(keep=False)
     if conflicts.any():
         examples = ", ".join(sequences.loc[conflicts, "Protein_ID"].unique()[:10])

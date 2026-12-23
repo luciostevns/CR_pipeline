@@ -13,9 +13,8 @@ from crossreactivity.paths import (
     PROTEOMES_DIR,
     REPORTS_DIR,
 )
-from crossreactivity.utils import clean_id, get_gram_status
 from crossreactivity.uniprot import fetch_uniprot_fasta
-
+from crossreactivity.utils import clean_id, get_gram_status
 
 PATHOGEN_FASTA_BATCH_SIZE = 500
 
@@ -79,9 +78,8 @@ def prepare_pathogen_exports(
             + ", ".join(missing_sequences.head(10))
         )
     netsurfp = netsurfp.drop(columns="_merge")
-    blank_sequences = (
-        netsurfp["Sequence"].isna()
-        | netsurfp["Sequence"].astype(str).str.strip().eq("")
+    blank_sequences = netsurfp["Sequence"].isna() | netsurfp["Sequence"].astype(str).str.strip().eq(
+        ""
     )
     if blank_sequences.any():
         raise ValueError(
@@ -103,12 +101,7 @@ def prepare_pathogen_exports(
     deeploc["Prediction_ID"] = deeploc["Protein_ID"] + "_" + suffix
     manifest = deeploc[["Prediction_ID", "Protein_ID", "Gram_status"]].copy()
 
-    cross_gram = (
-        gram_membership.groupby("Protein_ID")["Gram_status"]
-        .nunique()
-        .gt(1)
-        .sum()
-    )
+    cross_gram = gram_membership.groupby("Protein_ID")["Gram_status"].nunique().gt(1).sum()
     print(f"Unique matched pathogen proteins for NetSurfP: {len(netsurfp):,}")
     print("DeepLoc protein/Gram-status inputs:")
     print(gram_membership["Gram_status"].value_counts().to_string())
@@ -118,10 +111,7 @@ def prepare_pathogen_exports(
 
 
 def export_fasta_batches(
-    df: pd.DataFrame,
-    prefix: str,
-    id_column: str,
-    batch_size: int = PATHOGEN_FASTA_BATCH_SIZE
+    df: pd.DataFrame, prefix: str, id_column: str, batch_size: int = PATHOGEN_FASTA_BATCH_SIZE
 ) -> None:
     n_total = len(df)
     n_batches = (n_total + batch_size - 1) // batch_size
@@ -133,19 +123,14 @@ def export_fasta_batches(
         end = min(start + batch_size, n_total)
         batch_df = df.iloc[start:end]
 
-        batch_file = (
-            PREDICTIONS_DIR /
-            f"{prefix}_part_{batch_idx + 1:03d}.fasta"
-        )
+        batch_file = PREDICTIONS_DIR / f"{prefix}_part_{batch_idx + 1:03d}.fasta"
 
         with open(batch_file, "w", encoding="utf-8") as out:
             for row in batch_df.itertuples(index=False):
                 prediction_id = str(getattr(row, id_column)).strip()
                 annotation = getattr(row, "Annotation", None)
                 annotation = (
-                    str(annotation).strip()
-                    if pd.notna(annotation) and annotation
-                    else "NA"
+                    str(annotation).strip() if pd.notna(annotation) and annotation else "NA"
                 )
 
                 record = SeqRecord(
@@ -155,10 +140,7 @@ def export_fasta_batches(
                 )
                 SeqIO.write(record, out, "fasta")
 
-        print(
-            f"Saved {prefix} FASTA batch "
-            f"{batch_idx + 1}/{n_batches}: {batch_file}"
-        )
+        print(f"Saved {prefix} FASTA batch {batch_idx + 1}/{n_batches}: {batch_file}")
 
 
 def export_pathogen_fastas(
@@ -190,13 +172,7 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
 
     print("Preparing matched IEDB source proteins...")
 
-    matched_iedb_ids = (
-        match_df["IEDB_Protein_ID"]
-        .map(clean_id)
-        .dropna()
-        .unique()
-        .tolist()
-    )
+    matched_iedb_ids = match_df["IEDB_Protein_ID"].map(clean_id).dropna().unique().tolist()
 
     print(f"Unique matched IEDB source protein IDs: {len(matched_iedb_ids)}")
 
@@ -204,11 +180,7 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
     unresolved = []
 
     with open(iedb_fasta_out, "w", encoding="utf-8") as out:
-        for protein_id in tqdm(
-            matched_iedb_ids,
-            desc="Fetching IEDB proteins",
-            unit="protein"
-        ):
+        for protein_id in tqdm(matched_iedb_ids, desc="Fetching IEDB proteins", unit="protein"):
             fasta_text = fetch_uniprot_fasta(protein_id)
             try:
                 record = SeqIO.read(StringIO(fasta_text), "fasta") if fasta_text else None
@@ -252,8 +224,6 @@ def main() -> None:
     export_iedb_source_fastas(match_df)
 
     print("Done.")
-
-
 
 
 if __name__ == "__main__":

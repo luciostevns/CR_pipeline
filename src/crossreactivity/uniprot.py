@@ -1,5 +1,6 @@
 import requests
 
+
 def extract_genus_species(scientific_name):
     """
     Extract genus/species as the first two words of the scientific name.
@@ -36,7 +37,7 @@ def fetch_proteome_metadata(proteome_id, session=None, timeout=30):
         "Proteome_ID": proteome_id,
         "Scientific_name": None,
         "Genus_species": None,
-        "Strain": None
+        "Strain": None,
     }
 
     try:
@@ -56,6 +57,7 @@ def fetch_proteome_metadata(proteome_id, session=None, timeout=30):
         print(f"Warning: failed to fetch metadata for {proteome_id}: {e}")
 
     return result
+
 
 def fetch_uniprot_fasta(protein_id: str, timeout: int = 60) -> str | None:
     url = f"https://rest.uniprot.org/uniprotkb/{protein_id}.fasta"

@@ -26,3 +26,23 @@ include = ["crossreactivity*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+# Include unimported scripts in directories without __init__.py.
+source = ["src", "scripts"]
+
+[tool.coverage.report]
+include_namespace_packages = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

@@ -1,9 +1,8 @@
-import pandas as pd
 import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
-
+import pandas as pd
 from Bio import Align, SeqIO
 from Bio.Align import substitution_matrices
+from matplotlib.colors import LogNorm
 from tqdm import tqdm
 
 from crossreactivity.paths import (
@@ -15,7 +14,6 @@ from crossreactivity.paths import (
 )
 from crossreactivity.utils import clean_id
 
-
 # ---------------------- Load data ---------------------- #
 
 matches = pd.read_csv(MATCHING_DIR / "iedb_match_regions_long.csv", dtype=str)
@@ -26,24 +24,22 @@ matches["IEDB_Protein_ID"] = matches["IEDB_Protein_ID"].map(clean_id)
 matches["Pathogen_Protein_ID"] = matches["Pathogen_Protein_ID"].map(clean_id)
 pathogens["Protein_ID"] = pathogens["Protein_ID"].map(clean_id)
 
-matches = matches.dropna(
-    subset=["IEDB_Protein_ID", "Pathogen_Protein_ID"]
-)
+matches = matches.dropna(subset=["IEDB_Protein_ID", "Pathogen_Protein_ID"])
 
 
 # ---------------------- Load IEDB protein sequences ---------------------- #
 
-iedb_sequences = pd.DataFrame([
-    {
-        "IEDB_Protein_ID": clean_id(
-            record.id.split("|")[1]
-            if "|" in record.id
-            else record.id.split()[0]
-        ),
-        "IEDB_Sequence": str(record.seq),
-    }
-    for record in SeqIO.parse(fasta_path, "fasta")
-]).drop_duplicates("IEDB_Protein_ID")
+iedb_sequences = pd.DataFrame(
+    [
+        {
+            "IEDB_Protein_ID": clean_id(
+                record.id.split("|")[1] if "|" in record.id else record.id.split()[0]
+            ),
+            "IEDB_Sequence": str(record.seq),
+        }
+        for record in SeqIO.parse(fasta_path, "fasta")
+    ]
+).drop_duplicates("IEDB_Protein_ID")
 
 missing = set(matches["IEDB_Protein_ID"]) - set(iedb_sequences["IEDB_Protein_ID"])
 if missing:
@@ -52,12 +48,9 @@ if missing:
 
 # ---------------------- Prepare unique protein pairs ---------------------- #
 
-iedb_info = (
-    matches.groupby("IEDB_Protein_ID", as_index=False)
-    .agg(
-        Epitope_Source=("Epitope_Source", "first"),
-        N_matches=("Match_ID", "nunique"),
-    )
+iedb_info = matches.groupby("IEDB_Protein_ID", as_index=False).agg(
+    Epitope_Source=("Epitope_Source", "first"),
+    N_matches=("Match_ID", "nunique"),
 )
 
 protein_pairs = (
@@ -87,11 +80,12 @@ def align_proteins(row):
         row["Sequence"],
     )[0]
 
-    return pd.Series({
-        "Percent_Identity":
-            alignment.counts().identities / alignment.length * 100,
-        "Alignment_Length": alignment.length,
-    })
+    return pd.Series(
+        {
+            "Percent_Identity": alignment.counts().identities / alignment.length * 100,
+            "Alignment_Length": alignment.length,
+        }
+    )
 
 
 tqdm.pandas(desc="Aligning proteins")
@@ -102,18 +96,14 @@ alignment_df = pd.concat([protein_pairs, metrics], axis=1)
 
 # ---------------------- Summarise per IEDB protein ---------------------- #
 
-summary_df = (
-    alignment_df
-    .groupby("IEDB_Protein_ID", as_index=False)
-    .agg(
-        Epitope_Source=("Epitope_Source", "first"),
-        Mean_Identity=("Percent_Identity", "mean"),
-        SD_Identity=("Percent_Identity", "std"),
-        Mean_Alignment_Length=("Alignment_Length", "mean"),
-        SD_Alignment_Length=("Alignment_Length", "std"),
-        N_matches=("N_matches", "first"),
-        N_protein_pairs=("Pathogen_Protein_ID", "nunique"),
-    )
+summary_df = alignment_df.groupby("IEDB_Protein_ID", as_index=False).agg(
+    Epitope_Source=("Epitope_Source", "first"),
+    Mean_Identity=("Percent_Identity", "mean"),
+    SD_Identity=("Percent_Identity", "std"),
+    Mean_Alignment_Length=("Alignment_Length", "mean"),
+    SD_Alignment_Length=("Alignment_Length", "std"),
+    N_matches=("N_matches", "first"),
+    N_protein_pairs=("Pathogen_Protein_ID", "nunique"),
 )
 
 TABLES_DIR.mkdir(parents=True, exist_ok=True)

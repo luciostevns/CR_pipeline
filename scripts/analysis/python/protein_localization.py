@@ -10,7 +10,6 @@ from crossreactivity.paths import (
 )
 from crossreactivity.utils import clean_id
 
-
 # ---------------------- Configuration ---------------------- #
 
 LOCATIONS = [
@@ -26,6 +25,7 @@ FIGURE_DIR = SUPPLEMENTARY_FIGURES_DIR
 
 
 # ---------------------- Helper functions ---------------------- #
+
 
 def unique_locations(df, name):
     df = df.dropna(subset=["Protein_ID", "Localization"]).copy()
@@ -47,6 +47,7 @@ def unique_locations(df, name):
 
 # ---------------------- Main analysis ---------------------- #
 
+
 def main():
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -62,11 +63,13 @@ def main():
     )
 
     # Standardize column names and data types
-    matched = matched.rename(columns={
-        "Pathogen_Protein_ID": "Protein_ID",
-        "Pathogen_Protein_Length": "Length",
-        "pathogen_prot_location": "Localization",
-    })
+    matched = matched.rename(
+        columns={
+            "Pathogen_Protein_ID": "Protein_ID",
+            "Pathogen_Protein_Length": "Length",
+            "pathogen_prot_location": "Localization",
+        }
+    )
 
     for df in (matched, background):
         df["Protein_ID"] = df["Protein_ID"].map(clean_id)
@@ -96,9 +99,7 @@ def main():
     for name, df in (("Matched", matched), ("Background", background)):
         eligible = df.loc[df["Length"].between(20, 6000)]
 
-        missing = eligible.loc[
-            eligible["Localization"].isna(), "Protein_ID"
-        ].nunique()
+        missing = eligible.loc[eligible["Localization"].isna(), "Protein_ID"].nunique()
 
         print(f"{name}: {missing:,} proteins have rows without a location")
 
@@ -112,10 +113,7 @@ def main():
     if not n_matched or not n_background:
         raise ValueError("Both groups need eligible proteins")
 
-    print(
-        f"Analyzed unique proteins: "
-        f"matched={n_matched:,}, background={n_background:,}"
-    )
+    print(f"Analyzed unique proteins: matched={n_matched:,}, background={n_background:,}")
 
     # ---------------------- Figures S4 and S5 ---------------------- #
 
@@ -140,7 +138,10 @@ def main():
 
         fig.tight_layout()
 
-        fig.savefig(FIGURE_DIR / f"{figure_name}.png",dpi=600,)
+        fig.savefig(
+            FIGURE_DIR / f"{figure_name}.png",
+            dpi=600,
+        )
 
     plt.show()
 

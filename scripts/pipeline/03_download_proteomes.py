@@ -1,14 +1,12 @@
 import time
-from pathlib import Path
 
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 from tqdm import tqdm
+from urllib3.util.retry import Retry
 
 from crossreactivity.paths import PROTEOMES_DIR, REPORTS_DIR, UNIPROT_RAW_DIR
-
 
 UNIPROTKB_SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"
 UNIPARC_SEARCH_URL = "https://rest.uniprot.org/uniparc/search"
@@ -18,11 +16,7 @@ def load_proteome_ids() -> list[str]:
     proteome_ids_path = PROTEOMES_DIR / "proteome_ids.csv"
 
     proteome_ids = (
-        pd.read_csv(proteome_ids_path, dtype=str)
-        .iloc[:, 0]
-        .dropna()
-        .astype(str)
-        .str.strip()
+        pd.read_csv(proteome_ids_path, dtype=str).iloc[:, 0].dropna().astype(str).str.strip()
     )
 
     proteome_ids = proteome_ids[proteome_ids != ""]
@@ -47,9 +41,7 @@ def make_session() -> requests.Session:
     session.mount("https://", adapter)
     session.mount("http://", adapter)
 
-    session.headers.update({
-        "User-Agent": "crossreactivity-proteome-download/1.0"
-    })
+    session.headers.update({"User-Agent": "crossreactivity-proteome-download/1.0"})
 
     return session
 
@@ -62,7 +54,7 @@ def get_next_link(headers: dict) -> str | None:
 
     for part in link_header.split(","):
         if 'rel="next"' in part:
-            return part[part.find("<") + 1:part.find(">")]
+            return part[part.find("<") + 1 : part.find(">")]
 
     return None
 
@@ -187,9 +179,7 @@ def write_fasta_pages(
     for page in fasta_pages:
         for line in page.splitlines():
             if line.startswith(">"):
-                output_handle.write(
-                    f"{line} PROTEOME={proteome_id} SOURCE_DB={source_database}\n"
-                )
+                output_handle.write(f"{line} PROTEOME={proteome_id} SOURCE_DB={source_database}\n")
             else:
                 output_handle.write(f"{line}\n")
 

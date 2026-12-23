@@ -32,7 +32,9 @@ def test_partial_lookup_preserves_order_and_missing_values(lookup):
     names = pd.Series(["B", "unknown", " A", "B"], index=[7, 2, 4, 8])
     with pytest.warns(UserWarning, match="without Gram status"):
         result = utils.get_gram_status(names)
-    expected = pd.Series(["negative", pd.NA, "positive", "negative"], index=names.index, dtype="string")
+    expected = pd.Series(
+        ["negative", pd.NA, "positive", "negative"], index=names.index, dtype="string"
+    )
     pd.testing.assert_series_equal(result, expected)
 
 

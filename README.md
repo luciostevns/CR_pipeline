@@ -30,6 +30,8 @@ python -m pytest -q
 
 For a focused check, use `python -m pytest -q tests/test_utils.py`. Installation requires network access. The tests use temporary files, synthetic examples and mocked HTTP responses. They do not require research data or regenerate figures. GitHub Actions runs the suite on pushes and pull requests.
 
+For an optional terminal coverage summary, run `python -m pytest --cov` from the repository root.
+
 ### Script names
 
 The two-digit prefixes in `scripts/pipeline/` give the reading order. Steps 01 and 02 are independent. Standalone Python analyses live in `scripts/analysis/python/` and use descriptive filenames without numbers.

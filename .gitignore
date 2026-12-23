@@ -43,3 +43,8 @@ build/
 dist/
 .pytest_cache/
 .ruff_cache/
+
+# Local coverage reports
+/.coverage
+/.coverage.*
+/htmlcov/
