@@ -1,6 +1,6 @@
 # CR_pipeline cleanup roadmap
 
-**Current step — Phase 4, automated tests.** Phase 1 passed in an isolated pip and venv environment. The original .venv remains unchanged.
+**Current step — Phase 5, Python formatting and linting.** Phase 1 passed in an isolated pip and venv environment. The original .venv remains unchanged.
 
 R and Quarto work is deferred across all phases while a possible Python migration is under consideration. Leave the existing R files and environment unchanged. Revisit phases 2 and 7 after that decision.
 
@@ -54,13 +54,13 @@ The old environment and the previous 117-entry export are the baseline. The new 
 
 **Why** — Small regression tests make later refactoring safer without requiring private datasets.
 
-Start locally in an isolated development environment. Aim for roughly 20–30 small tests across test_io.py, test_config.py, test_paths.py and test_imports.py. Configure pytest in pyproject.toml and document the command in README.md. Investigate failures before changing implementation.
+- [x] Configure pytest and document the local command in README.md.
+- [x] Test identifier cleanup and optional CSV handling with synthetic tables in temporary directories.
+- [x] Test configuration, paths, and imports outside the project root.
+- [x] Cover metadata and text responses with mocked HTTP calls. Block accidental requests during tests.
+- [x] Include the existing FASTA regression tests and add a GitHub Actions workflow.
 
-- [ ] Introduce pytest, tests/fixtures/ and shared setup where useful. Use small synthetic tables and temporary directories.
-- [ ] Test file I/O, missing files, empty tables, configuration loading, path resolution, directory creation, column validation and exceptions.
-- [ ] Check import safety without running analyses. Add a lightweight GitHub Actions quality check once local tests pass.
-
-**Done when** tests run from a clean checkout without private data, network requests or writes to research outputs.
+**Verification** — 29 tests passed locally and in a disposable source copy without data or results. The latter used the isolated environment’s dependencies and the copied source via PYTHONPATH. Ruff passed for tests. The hosted workflow has not yet run.
 
 ## 5. Formatting and linting
 
@@ -128,3 +128,4 @@ Start locally in an isolated development environment. Aim for roughly 20–30 sm
 |---|---|---|
 | 1 | Clean Python 3.12.3 install, dependency checks and isolated imports passed. | Phase 3 completed below. |
 | 3 | Verified identical bytes for all 11 scripts and unchanged R files. One historical filename in a Quarto comment remains deferred. | Plan the first tests. |
+| 4 | 29 offline tests passed. | Review Ruff findings for Python source files. |

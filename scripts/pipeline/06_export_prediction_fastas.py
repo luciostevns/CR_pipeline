@@ -1,19 +1,20 @@
 import time
+from io import StringIO
 
 import pandas as pd
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqRecord import SeqRecord
 from tqdm import tqdm
 
-from crossreactivity.io import (
+from crossreactivity.paths import (
     MATCHING_DIR,
     PREDICTIONS_DIR,
     PROTEOMES_DIR,
     REPORTS_DIR,
-    clean_id,
-    save_csv,
 )
-from crossreactivity.fasta import write_fasta_record, parse_fasta_text
+from crossreactivity.utils import clean_id, get_gram_status
 from crossreactivity.uniprot import fetch_uniprot_fasta
-from crossreactivity.reference_data import GRAM_STATUS
 
 
 PATHOGEN_FASTA_BATCH_SIZE = 500
@@ -89,28 +90,8 @@ def prepare_pathogen_exports(
         )
 
     gram_membership = match_df[["Protein_ID", "Pathogen_Organism"]].drop_duplicates()
-    gram_membership["Pathogen_Organism"] = (
-        gram_membership["Pathogen_Organism"]
-        .astype("string")
-        .str.strip()
-        .replace("", pd.NA)
-    )
-    gram_membership["Gram_status"] = gram_membership["Pathogen_Organism"].map(
-        GRAM_STATUS
-    )
-    unmapped = gram_membership[gram_membership["Gram_status"].isna()]
-    if not unmapped.empty:
-        species = unmapped["Pathogen_Organism"].dropna().drop_duplicates().sort_values()
-        missing_organisms = unmapped["Pathogen_Organism"].isna().sum()
-        details = species.to_list()
-        if missing_organisms:
-            details.append(f"<missing organism in {missing_organisms} row(s)>")
-        raise ValueError("Missing GRAM_STATUS mapping for: " + ", ".join(details))
-
-    gram_membership = gram_membership[["Protein_ID", "Gram_status"]].drop_duplicates()
-    invalid_gram = set(gram_membership["Gram_status"]) - {"positive", "negative"}
-    if invalid_gram:
-        raise ValueError(f"Unexpected Gram status values: {sorted(invalid_gram)}")
+    gram_membership["Gram_status"] = get_gram_status(gram_membership["Pathogen_Organism"])
+    gram_membership = gram_membership[["Protein_ID", "Gram_status"]].dropna().drop_duplicates()
 
     deeploc = gram_membership.merge(
         netsurfp,
@@ -167,11 +148,12 @@ def export_fasta_batches(
                     else "NA"
                 )
 
-                sequence = getattr(row, "Sequence", None)
-                sequence = str(sequence).strip()
-                header = f"{prediction_id} annotation={annotation}"
-
-                write_fasta_record(out, header, sequence)
+                record = SeqRecord(
+                    Seq(str(row.Sequence).strip()),
+                    id=prediction_id,
+                    description=f"annotation={annotation}",
+                )
+                SeqIO.write(record, out, "fasta")
 
         print(
             f"Saved {prefix} FASTA batch "
@@ -228,15 +210,17 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
             unit="protein"
         ):
             fasta_text = fetch_uniprot_fasta(protein_id)
-            parsed = parse_fasta_text(fasta_text) if fasta_text else None
+            try:
+                record = SeqIO.read(StringIO(fasta_text), "fasta") if fasta_text else None
+            except ValueError:
+                # A lookup should return exactly one record.
+                record = None
 
-            if parsed is None:
+            if record is None or not record.seq:
                 unresolved.append({"IEDB_Protein_ID": protein_id})
                 continue
 
-            header, sequence = parsed
-            write_fasta_record(out, header, sequence)
-
+            SeqIO.write(record, out, "fasta")
             resolved += 1
             time.sleep(0.2)
 
@@ -245,7 +229,8 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
     print(f"Unresolved IEDB source proteins: {len(unresolved)}")
 
     if unresolved:
-        save_csv(pd.DataFrame(unresolved), unresolved_out)
+        unresolved_out.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(unresolved).to_csv(unresolved_out, index=False)
         print(f"Saved unresolved IDs to: {unresolved_out}")
 
 
@@ -258,8 +243,11 @@ def main() -> None:
     )
     export_pathogen_fastas(netsurfp, deeploc)
     manifest_out = PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv"
-    save_csv(manifest, manifest_out)
-    print(f"Saved DeepLoc prediction manifest to: {manifest_out}")
+    if not manifest.empty:
+        manifest.to_csv(manifest_out, index=False)
+        print(f"Saved DeepLoc prediction manifest to: {manifest_out}")
+    else:
+        print("No Gram-specific exports. Any older DeepLoc files are unchanged.")
 
     export_iedb_source_fastas(match_df)
 

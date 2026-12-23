@@ -4,12 +4,7 @@ import pandas as pd
 import requests
 from tqdm import tqdm
 
-from crossreactivity.io import (
-    NCBI_RAW_DIR,
-    PROTEOMES_DIR,
-    UNIPROT_RAW_DIR,
-    save_csv,
-)
+from crossreactivity.paths import NCBI_RAW_DIR, PROTEOMES_DIR, UNIPROT_RAW_DIR
 from crossreactivity.uniprot import fetch_proteome_metadata
 
 
@@ -18,9 +13,6 @@ def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
         NCBI_RAW_DIR / "isolates.tsv",
         sep="\t",
         dtype=str,
-        engine="python",
-        on_bad_lines="skip",
-        quoting=3,
     )
 
     referenced_proteome = pd.read_csv(
@@ -184,15 +176,10 @@ def main() -> None:
         PROTEOMES_DIR / "proteome_ids.csv"
     )
 
-    save_csv(
-        proteome_metadata,
-        pathogenic_output
-    )
+    PROTEOMES_DIR.mkdir(parents=True, exist_ok=True)
+    proteome_metadata.to_csv(pathogenic_output, index=False)
 
-    save_csv(
-        proteome_metadata[["Proteome_ID"]],
-        proteome_ids_output
-    )
+    proteome_metadata[["Proteome_ID"]].to_csv(proteome_ids_output, index=False)
 
     total_protein_count = pd.to_numeric(
         proteome_metadata["Protein_Count"],

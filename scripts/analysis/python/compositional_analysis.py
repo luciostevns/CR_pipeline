@@ -4,12 +4,12 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pycodamath  # Registers the DataFrame .coda accessor.
 
-from crossreactivity.io import (
+from crossreactivity.paths import (
     BACKGROUND_DIR,
     PROCESSED_DIR,
     SUPPLEMENTARY_FIGURES_DIR,
-    clean_id,
 )
+from crossreactivity.utils import clean_id
 
 
 LOCATIONS = [

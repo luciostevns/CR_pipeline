@@ -7,11 +7,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from tqdm import tqdm
 
-from crossreactivity.io import (
-    PROTEOMES_DIR,
-    REPORTS_DIR,
-    UNIPROT_RAW_DIR,
-)
+from crossreactivity.paths import PROTEOMES_DIR, REPORTS_DIR, UNIPROT_RAW_DIR
 
 
 UNIPROTKB_SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"

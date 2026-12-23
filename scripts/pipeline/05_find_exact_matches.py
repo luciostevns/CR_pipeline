@@ -5,12 +5,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from crossreactivity.config import config
-from crossreactivity.io import (
-    IEDB_DIR,
-    MATCHING_DIR,
-    PROTEOMES_DIR,
-    save_csv,
-)
+from crossreactivity.paths import IEDB_DIR, MATCHING_DIR, PROTEOMES_DIR
 
 
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -424,7 +419,8 @@ def main() -> None:
     )
 
     long_output_path = MATCHING_DIR / "iedb_match_regions_long.csv"
-    save_csv(match_df, long_output_path)
+    long_output_path.parent.mkdir(parents=True, exist_ok=True)
+    match_df.to_csv(long_output_path, index=False)
     print(f"Saved long matches to: {long_output_path}")
 
 

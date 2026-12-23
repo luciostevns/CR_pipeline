@@ -4,11 +4,7 @@ import pandas as pd
 from Bio import SeqIO
 from tqdm import tqdm
 
-from crossreactivity.io import (
-    PROTEOMES_DIR,
-    UNIPROT_RAW_DIR,
-    save_csv,
-)
+from crossreactivity.paths import PROTEOMES_DIR, UNIPROT_RAW_DIR
 
 
 def header_value(header: str, field: str) -> str | None:
@@ -127,8 +123,9 @@ def main() -> None:
         raise ValueError(f"Protein IDs with multiple sequences: {examples}")
 
     sequences = sequences[["Protein_ID", "Sequence", "Annotation", "Gene_name"]]
-    save_csv(sequences, PROTEOMES_DIR / "protein_sequences.csv")
-    save_csv(occurrences, PROTEOMES_DIR / "protein_occurrences.csv")
+    PROTEOMES_DIR.mkdir(parents=True, exist_ok=True)
+    sequences.to_csv(PROTEOMES_DIR / "protein_sequences.csv", index=False)
+    occurrences.to_csv(PROTEOMES_DIR / "protein_occurrences.csv", index=False)
 
     print(f"Unique protein sequences: {len(sequences):,}")
     print(f"Protein occurrences: {len(occurrences):,}")

@@ -1,7 +1,6 @@
-from pathlib import Path
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+from .paths import PROJECT_ROOT
 
 CONFIG_PATH = PROJECT_ROOT / "config" / "config.yaml"
 

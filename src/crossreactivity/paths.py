@@ -1,8 +1,7 @@
 from pathlib import Path
-import pandas as pd
 
 # Project paths
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data"
 RESULTS_DIR = PROJECT_ROOT / "results"
 RAW_DIR = DATA_DIR / "raw"
@@ -24,17 +23,3 @@ TABLES_DIR = RESULTS_DIR / "tables"
 FIGURES_DIR = RESULTS_DIR / "figures"
 MAIN_FIGURES_DIR = FIGURES_DIR / "main"
 SUPPLEMENTARY_FIGURES_DIR = FIGURES_DIR / "supplementary"
-
-
-def save_csv(df, path, **kwargs):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(path, index=False, **kwargs)
-
-def clean_id(x: str) -> str | None:
-    if pd.isna(x):
-        return None
-    x = str(x).strip()
-    if not x or x.lower() == "nan":
-        return None
-    return x.upper()

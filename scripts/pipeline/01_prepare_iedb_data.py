@@ -1,10 +1,6 @@
 # Imports
 import pandas as pd
-from crossreactivity.io import (
-    IEDB_DIR,
-    IEDB_RAW_DIR,
-    save_csv,
-)
+from crossreactivity.paths import IEDB_DIR, IEDB_RAW_DIR
 from crossreactivity.config import config
 
 
@@ -181,7 +177,8 @@ def main() -> None:
     # 6. Save
     # ------------------------------------------------------------
     output_path = IEDB_DIR / "wrangled_IEDB.csv"
-    save_csv(filtered_sequences, output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    filtered_sequences.to_csv(output_path, index=False)
 
     print(f"Saved: {output_path}")
 

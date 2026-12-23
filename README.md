@@ -19,13 +19,24 @@ The editable install keeps the shared package linked to this checkout so it can 
 
 Declare direct runtime dependencies in `pyproject.toml`. The UTF-8 `requirements.txt` records the tested runtime versions, including indirect dependencies. To intentionally refresh pins, create a separate empty Python 3.12 environment, install with `python -m pip install -e .`, run `python -m pip check`, then use `python -m pip freeze --exclude-editable > requirements.new.txt` before installing developer tools. Review the diff, test the proposed pins in a second clean environment and replace the old file only after validation.
 
+### Python tests
+
+From the repository root in an activated Python 3.12 virtual environment, install the development dependencies once and run the suite.
+
+```bash
+python -m pip install -r requirements-dev.txt -e .
+python -m pytest -q
+```
+
+For a focused check, use `python -m pytest -q tests/test_utils.py`. Installation requires network access. The tests use temporary files, synthetic examples and mocked HTTP responses. They do not require research data or regenerate figures. GitHub Actions runs the suite on pushes and pull requests.
+
 ### Script names
 
 The two-digit prefixes in `scripts/pipeline/` give the reading order. Steps 01 and 02 are independent. Standalone Python analyses live in `scripts/analysis/python/` and use descriptive filenames without numbers.
 
 ### Project layout
 
-All paths below are relative to the repository root. Python directory definitions live in [io.py](src/crossreactivity/io.py). The [Quarto document](scripts/analysis/R/analyse_2_0.qmd) locates the project from the working directory. Open it within the project tree.
+All paths below are relative to the repository root. Python directory definitions live in [paths.py](src/crossreactivity/paths.py). The shared identifier helper `clean_id()` lives in [utils.py](src/crossreactivity/utils.py). The [Quarto document](scripts/analysis/R/analyse_2_0.qmd) locates the project from the working directory. Open it within the project tree.
 
 | Directory | Contents |
 |---|---|
@@ -97,9 +108,13 @@ A match ID groups the same sequence at the same coordinates in both proteins. Se
 python scripts/pipeline/06_export_prediction_fastas.py
 ```
 
+**Optional local lookup.** Steps 06 and 07 share `data/external/gram_status.csv`. Git ignores this dataset-specific file. Its headers are `Pathogen_Organism,Gram_status`. Use a unique name per row and either `positive` or `negative`. The table is incomplete and its contents have not been independently verified.
+
+Missing entries trigger a warning. Affected rows retain blank pathogen localization. If the file is absent or nothing matches, step 06 leaves any existing Gram-specific files untouched and step 07 ignores them. Other inputs are still required. Use the same lookup for both steps. When using a partial file, only the current manifest identifies the included records.
+
 Step 06 retrieves full-length IEDB source proteins and exports matched bacterial proteins in batches. Check `results/reports/unresolved_iedb_protein_ids.csv` for retrieval failures. Keep the FASTA identifiers and `data/intermediate/predictions/pathogen_deeploc_prediction_manifest.csv` so predictions can be linked back to the correct proteins and Gram groups.
 
-**Run the predictors externally before step 07.** Use NetSurfP for residue-level RSA, DeepLoc for human protein localization and DeepLocPro for bacterial localization. Submit Gram-positive and Gram-negative bacterial batches separately. Save the prediction tables using these names, replacing each asterisk with a batch identifier.
+**Run the predictors externally before step 07.** Use NetSurfP for residue-level RSA, DeepLoc for human protein localization and DeepLocPro for bacterial localization. The bacterial DeepLocPro files apply only to mapped entries. Save the prediction tables using these names, replacing each asterisk with a batch identifier.
 
 | Input | Expected prediction files |
 | --- | --- |

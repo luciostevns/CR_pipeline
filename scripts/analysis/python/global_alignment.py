@@ -6,15 +6,14 @@ from Bio import Align, SeqIO
 from Bio.Align import substitution_matrices
 from tqdm import tqdm
 
-from crossreactivity.io import (
+from crossreactivity.paths import (
     MAIN_FIGURES_DIR,
     MATCHING_DIR,
     PREDICTIONS_DIR,
     PROTEOMES_DIR,
     TABLES_DIR,
-    save_csv,
-    clean_id,
 )
+from crossreactivity.utils import clean_id
 
 
 # ---------------------- Load data ---------------------- #
@@ -117,10 +116,8 @@ summary_df = (
     )
 )
 
-save_csv(
-    summary_df,
-    TABLES_DIR / "global_alignment_summary.csv",
-)
+TABLES_DIR.mkdir(parents=True, exist_ok=True)
+summary_df.to_csv(TABLES_DIR / "global_alignment_summary.csv", index=False)
 
 
 # ---------------------- Plot ---------------------- #

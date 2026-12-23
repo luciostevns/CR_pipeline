@@ -1,6 +1,6 @@
 import pandas as pd
 
-from crossreactivity.io import (
+from crossreactivity.paths import (
     DEEPLOC_DIR,
     IEDB_DIR,
     MATCHING_DIR,
@@ -8,9 +8,8 @@ from crossreactivity.io import (
     PREDICTIONS_DIR,
     PROTEOMES_DIR,
     REPORTS_DIR,
-    save_csv,
 )
-from crossreactivity.reference_data import GRAM_STATUS
+from crossreactivity.utils import get_gram_status
 
 
 NETSURFP_COLS = [
@@ -81,11 +80,15 @@ def load_prediction_inputs():
         dtype=str,
     )
 
-    print("Loading pathogen DeepLoc prediction manifest...")
-    deeploc_manifest = pd.read_csv(
-        PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv",
-        dtype=str,
-    )
+    match_df["Gram_status"] = get_gram_status(match_df["Pathogen_Organism"])
+    use_gram = match_df["Gram_status"].notna().any()
+    if use_gram:
+        deeploc_manifest = pd.read_csv(
+            PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv",
+            dtype=str,
+        )
+    else:
+        deeploc_manifest = pd.DataFrame(columns=["Prediction_ID", "Protein_ID", "Gram_status"])
 
     print("Loading IEDB metadata...")
     iedb_data = pd.read_csv(IEDB_DIR / "wrangled_IEDB.csv", dtype=str)
@@ -116,15 +119,13 @@ def load_prediction_inputs():
         dtype=str
     )
 
-    print("Loading DeepLoc pathogen predictions...")
-    deeploc_pathogen_files = sorted(
-        deeploc_dir.glob("deeplocpro_prediction_*.csv")
-    )
-
-    deeploc_pathogen = concat_csv_files(
-        deeploc_pathogen_files,
-        "DeepLoc pathogen predictions"
-    )
+    if use_gram:
+        deeploc_pathogen = concat_csv_files(
+            sorted(deeploc_dir.glob("deeplocpro_prediction_*.csv")),
+            "DeepLoc pathogen predictions",
+        )
+    else:
+        deeploc_pathogen = pd.DataFrame(columns=["ACC", "Localization"])
 
     return (
         match_df,
@@ -238,27 +239,6 @@ def clean_prediction_ids(
         )
     if deeploc_manifest["Prediction_ID_clean"].duplicated().any():
         raise ValueError("DeepLoc manifest contains duplicate Prediction_IDs.")
-
-    if "Pathogen_Organism" not in match_df.columns:
-        raise ValueError("Match table is missing Pathogen_Organism.")
-
-    match_df["Gram_status"] = (
-        match_df["Pathogen_Organism"]
-        .astype("string")
-        .str.strip()
-        .map(GRAM_STATUS)
-    )
-
-    unknown_organisms = (
-        match_df.loc[match_df["Gram_status"].isna(), "Pathogen_Organism"]
-        .drop_duplicates()
-        .sort_values()
-    )
-    if not unknown_organisms.empty:
-        raise ValueError(
-            "Missing Gram-status mapping for: "
-            + ", ".join(unknown_organisms.astype(str))
-        )
 
     iedb_data["Protein_ID_clean"] = (
         iedb_data["Protein_ID"]
@@ -473,26 +453,18 @@ def check_prediction_coverage(
     print("\nMissing from DeepLoc IEDB:", len(missing_deeploc_iedb))
     print("Missing from DeepLoc pathogen:", len(missing_deeploc_pathogen))
 
-    save_csv(
-        pd.DataFrame({
-            "IEDB_Protein_ID": sorted(missing_netsurfp_iedb)
-        }),
-        REPORTS_DIR / "missing_netsurfp_iedb_ids.csv"
-    )
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({
+        "IEDB_Protein_ID": sorted(missing_netsurfp_iedb)
+    }).to_csv(REPORTS_DIR / "missing_netsurfp_iedb_ids.csv", index=False)
 
-    save_csv(
-        pd.DataFrame({
-            "Pathogen_Protein_ID": sorted(missing_netsurfp_pathogen)
-        }),
-        REPORTS_DIR / "missing_netsurfp_pathogen_ids.csv"
-    )
+    pd.DataFrame({
+        "Pathogen_Protein_ID": sorted(missing_netsurfp_pathogen)
+    }).to_csv(REPORTS_DIR / "missing_netsurfp_pathogen_ids.csv", index=False)
 
-    save_csv(
-        pd.DataFrame({
-            "IEDB_Protein_ID": sorted(missing_deeploc_iedb)
-        }),
-        REPORTS_DIR / "missing_deeploc_iedb_ids.csv"
-    )
+    pd.DataFrame({
+        "IEDB_Protein_ID": sorted(missing_deeploc_iedb)
+    }).to_csv(REPORTS_DIR / "missing_deeploc_iedb_ids.csv", index=False)
 
     missing_deeploc_pathogen_df = (
         match_df.loc[
@@ -510,10 +482,7 @@ def check_prediction_coverage(
         })
         .sort_values("Prediction_ID")
     )
-    save_csv(
-        missing_deeploc_pathogen_df,
-        REPORTS_DIR / "missing_deeploc_pathogen_ids.csv"
-    )
+    missing_deeploc_pathogen_df.to_csv(REPORTS_DIR / "missing_deeploc_pathogen_ids.csv", index=False)
 
 
 def add_pathogen_prediction_ids(
@@ -536,7 +505,7 @@ def add_pathogen_prediction_ids(
     if len(match_df) != before_rows:
         raise RuntimeError("DeepLoc manifest merge changed match row count.")
 
-    missing = match_df["Prediction_ID_clean"].isna()
+    missing = match_df["Gram_status"].notna() & match_df["Prediction_ID_clean"].isna()
     if missing.any():
         examples = (
             match_df.loc[
@@ -915,7 +884,8 @@ def main() -> None:
     print_final_diagnostics(match_df_meta)
 
     output_path = (MATCHING_DIR / "iedb_match_regions_long_metadata.csv")
-    save_csv(match_df_meta, output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    match_df_meta.to_csv(output_path, index=False)
 
     print(f"Saved: {output_path}")
 

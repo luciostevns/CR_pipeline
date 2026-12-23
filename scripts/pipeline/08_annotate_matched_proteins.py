@@ -6,11 +6,7 @@ from requests.adapters import HTTPAdapter
 from tqdm import tqdm
 from urllib3.util.retry import Retry
 
-from crossreactivity.io import (
-    MATCHING_DIR,
-    PROCESSED_DIR,
-    save_csv,
-)
+from crossreactivity.paths import MATCHING_DIR, PROCESSED_DIR
 
 
 INPUT_PATH = MATCHING_DIR / "iedb_match_regions_long_metadata.csv"
@@ -485,7 +481,8 @@ def save_checkpoint(
         .reset_index(drop=True)
     )
 
-    save_csv(lookup, LOOKUP_PATH)
+    LOOKUP_PATH.parent.mkdir(parents=True, exist_ok=True)
+    lookup.to_csv(LOOKUP_PATH, index=False)
     return lookup
 
 
@@ -512,7 +509,8 @@ def retrieve_mappings(targets: pd.DataFrame) -> pd.DataFrame:
     print(f"Pending or retryable: {len(pending):,}")
 
     if pending.empty:
-        save_csv(existing[LOOKUP_COLS], LOOKUP_PATH)
+        LOOKUP_PATH.parent.mkdir(parents=True, exist_ok=True)
+        existing[LOOKUP_COLS].to_csv(LOOKUP_PATH, index=False)
         return existing
 
     session = make_session()
@@ -735,7 +733,8 @@ def main() -> None:
     print_resolution_summary(lookup)
 
     annotated = add_mappings_to_matches(match_df, lookup)
-    save_csv(annotated, OUTPUT_PATH)
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    annotated.to_csv(OUTPUT_PATH, index=False)
 
     print(f"Saved annotated match table: {OUTPUT_PATH}")
 
