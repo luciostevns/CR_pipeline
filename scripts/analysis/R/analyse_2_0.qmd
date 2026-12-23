@@ -876,7 +876,7 @@ ggsave(
   units = "mm",
   dpi = 600)
 
-ggsave("figures/Figure_s3.png",
+ggsave("figures/Figure_S3.png",
        plot = figs3,
        width = 180,
        height = 100,

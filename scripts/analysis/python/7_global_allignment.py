@@ -156,7 +156,7 @@ figure_dir = DATA_DIR.parent / "scripts/analysis/R/figures"
 figure_dir.mkdir(parents=True, exist_ok=True)
 
 fig.savefig(
-    figure_dir / "global_alignment_summary_plot.png",
+    figure_dir / "Figure_4.png",
     dpi=600,
 )
 

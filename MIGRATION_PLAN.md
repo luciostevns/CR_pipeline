@@ -1,13 +1,27 @@
 # Repository migration plan
 
-Proposed for review against commit `2a1a932`. No migration has run. The table covers 43 data files, 16 tracked figures and one tracked paper. Keep all filenames, scientific logic, script order and configuration unchanged. Exclude `maybe_redundant_files/` entirely.
+Rescanned at `441edad` (fixing figure naming to match paper). All 59 source checksums match the manifest. No migration has run. The 59 entries cover 43 files under data, 15 figures under scripts and one paper. Preserve current filenames, logic, script order and configuration. Exclude `maybe_redundant_files/` entirely.
 
 ## Decisions for review
 
 - Keep both matched IEDB FASTAs. The file directly under intermediate is active. The nested file has different contents. Preserve the nested set separately from future exports.
-- Use main for Figures 3, 5 and 6. Preserve lowercase s3. Quarto currently exports S7, which is absent on disk. Keep S4 separately. Legacy means no current writer at that path. It says nothing about publication value.
-- Keep the existing 16 tracked PNGs versioned through the move, including older plots. Ignore new exploratory plots, tables, reports and legacy files by default. Allow main and supplementary PNGs. Replace the blanket results ignore rule before moving files. Verify the previously ignored global alignment plot stays ignored.
+- Classify existing PNGs by filename. Figure_X goes to main (3–6), Figure_SX to supplementary (S1–S7), and all five descriptive plots to legacy, including the old global alignment plot under data. Keep future exploratory outputs separate to protect archived copies. Figure 4 belongs to the paper even though no current export was found.
+- All 15 PNGs under scripts are tracked. Keep the 11 paper figures and four descriptive figures tracked through the move. Replace the blanket results ignore rule before migration. Ignore new legacy files, exploratory plots, reports and tables by default. Verify the old global alignment plot remains ignored.
 - No Rscript or Quarto executable was found on the current shell PATH. Record any missing runtime checks explicitly.
+
+## Current figure exports
+
+| Paper figures | Source on disk | Planned folder under results/figures |
+|---|---|---|
+| 3, 5, 6 | analyse_2_0.qmd | main |
+| 4 | Existing PNG only, no current writer found | main |
+| S1, S2, S3, S7 | analyse_2_0.qmd uses lowercase s for S3 | supplementary |
+| S4, S5 | bacterial_protein_location_background.py | supplementary |
+| S6 | compositional_analysis.py | supplementary |
+| Four descriptive PNGs under scripts | Existing files only | legacy |
+| global_alignment_summary_plot.png | Existing copy under data/proccesed | legacy |
+
+The global alignment script currently targets scripts/analysis/R/figures. That copy is absent. Future runs will write to exploratory, leaving the legacy copy intact.
 
 ## Ordered checklist
 
@@ -16,7 +30,7 @@ Proposed for review against commit `2a1a932`. No migration has run. The table co
 - [ ] 3. Update ignore rules and prepare destination directories. Copy without overwriting. Verify all destination hashes while originals remain available.
 - [ ] 4. Update paths in the order below. Keep all selectors, filenames and conditional outputs intact. Update README links and document the new layout. The previous PROJECT_MAP.md is absent.
 - [ ] 5. Check every input against its intended destination, including five Quarto reads. Compare wildcard matches by basename and count. Check output parents for writability and scan for obsolete paths. Validate Python syntax and safe imports without executing scripts with top-level side effects. Parse R chunks where available. Use a disposable copy for runtime checks so existing results cannot be overwritten.
-- [ ] 6. After verification, remove only manifest sources whose destination and source still match the original hash. Remove only emptied migration directories. Repeat path checks without old files, verify all 60 hashes, inspect Git status and diff, and confirm ignored data stays untracked. Retain the backup through runtime validation.
+- [ ] 6. After verification, remove only manifest sources whose destination and source still match the original hash. Remove only emptied migration directories. Repeat path checks without old files, verify all 59 hashes, inspect Git status and diff, and confirm ignored data stays untracked. Retain the backup through runtime validation.
 
 ## Path edits in dependency order
 
@@ -31,8 +45,8 @@ Proposed for review against commit `2a1a932`. No migration has run. The table co
 | analysis/python/6_add_prediction_metadata.py | Update four intermediate inputs and external directories. Preserve 4 DeepLoc Pro, 1 DeepLoc IEDB, 1 NetSurfP IEDB and 4 NetSurfP pathogen inputs. Write matching metadata and four reports. |
 | analysis/python/7_retrieve_matched_protein_annotations.py | Keep lookup and metadata under matching. Write annotated table to data/processed. |
 | analysis/python/7_global_allignment.py | Read matching, proteomes and active predictions FASTA. Write results/tables and results/figures/exploratory. |
-| analysis/python/bacterial_protein_location_background.py and compositional_analysis.py | Read processed and external/background_predictions. Write exploratory plots. |
-| analysis/R/analyse_2_0.qmd | Read processed, intermediate/iedb, intermediate/proteomes and intermediate/predictions. Route three main and four supplementary saves, including Figure_S7.png. |
+| analysis/python/bacterial_protein_location_background.py and compositional_analysis.py | Read processed and external/background_predictions. Save S4 (matched) and S5 (background) from the localization script and S6 from compositional analysis under results/figures/supplementary. |
+| analysis/R/analyse_2_0.qmd | Read processed, intermediate/iedb, intermediate/proteomes and intermediate/predictions. Route 3, 5 and 6 to main and S1, S2, S3 and S7 to supplementary. Correct the export string Figure_s3.png to match Figure_S3.png on disk. Check for case-only duplicates. |
 
 ## Rollback
 
@@ -87,20 +101,19 @@ All paths are relative to the project root. Each proposed destination is unique 
 | `data/raw/netsurfp/netsurfp_pathogen_prediction_4.csv` | `data/external/netsurfp/netsurfp_pathogen_prediction_4.csv` | `e6b4c83dbc216fa24541f3b2b870dc9b9d150bd6eb139644e72c7482c7aa1d4f` |
 | `data/raw/proteome_download_report.csv` | `results/reports/proteome_download_report.csv` | `7739b25762f88fb49cab90e94f2d6f1b4f72770eed49177eb31da86aab6f6d55` |
 | `data/raw/tcell_table_export_1781203145.csv` | `data/raw/iedb/tcell_table_export_1781203145.csv` | `97e3ee13b29d94f833173b904d02ac2050d5364c0d2b68fe086dba44f77ea764` |
-| `scripts/analysis/R/figures/CLR_plot.png` | `results/figures/exploratory/CLR_plot.png` | `98569962dc0711105ade1674de08bdc6a04de64bf44ff2435e4fca1c9dc56c48` |
+| `CR_proj_paper.pdf` | `docs/CR_proj_paper.pdf` | `a01ebcf08ed88dc1f44105bee342692894fe6b51c9923be2c6a2b35e644c5b85` |
 | `scripts/analysis/R/figures/Figure_3.png` | `results/figures/main/Figure_3.png` | `333fb564e89fc84c525ee407a0abdddc8bfdd2d3f52efa1994f43ee211e6eb34` |
-| `scripts/analysis/R/figures/Figure_4.png` | `results/figures/legacy/Figure_4.png` | `a3cc923f895eee4cfe22d7e2538f9a1d6a1c03abadfacbe8d23aaf9a9dd18255` |
+| `scripts/analysis/R/figures/Figure_4.png` | `results/figures/main/Figure_4.png` | `a3cc923f895eee4cfe22d7e2538f9a1d6a1c03abadfacbe8d23aaf9a9dd18255` |
 | `scripts/analysis/R/figures/Figure_5.png` | `results/figures/main/Figure_5.png` | `46796e53ac47710dfafdfe8ff402ba159b77a907339ab2ebb6daa6ac1e5c05d7` |
 | `scripts/analysis/R/figures/Figure_6.png` | `results/figures/main/Figure_6.png` | `33de7200d86ee1ea1a541daf620b9c7f5e39e554e31060001c198ed6ffa12225` |
 | `scripts/analysis/R/figures/Figure_S1.png` | `results/figures/supplementary/Figure_S1.png` | `79b12df97a4c04087dd055e7cb13444e175739cd48d2b88c31172fc047368919` |
 | `scripts/analysis/R/figures/Figure_S2.png` | `results/figures/supplementary/Figure_S2.png` | `960ce5a435037ac1ec6d6266eb3f8cd9a2b2b343b073b23ae66d4fb0da5e0591` |
-| `scripts/analysis/R/figures/Figure_S4.png` | `results/figures/legacy/Figure_S4.png` | `53d8d5ae385548da728dbc7358a2d90c37cc34f87121db6b97812f3c57110839` |
-| `scripts/analysis/R/figures/Figure_s3.png` | `results/figures/supplementary/Figure_s3.png` | `9be8b991eac1aa387185614f29c0b5ac44589fa0201af44614f6b1dfae6dd048` |
-| `scripts/analysis/R/figures/background_localization.png` | `results/figures/exploratory/background_localization.png` | `61b91640bc2061613320e289f4c554b50e4d8637a96602dcf795d404090250b1` |
+| `scripts/analysis/R/figures/Figure_S3.png` | `results/figures/supplementary/Figure_S3.png` | `9077d04d0b884ef5cc6f112def7970d3bbd69c13189fb7f3574c2d2632f986c9` |
+| `scripts/analysis/R/figures/Figure_S4.png` | `results/figures/supplementary/Figure_S4.png` | `45ffe55de506f7ca2387db7bcf8e29e75c0ef9d12803a4117b20c7c0a6c7345f` |
+| `scripts/analysis/R/figures/Figure_S5.png` | `results/figures/supplementary/Figure_S5.png` | `61b91640bc2061613320e289f4c554b50e4d8637a96602dcf795d404090250b1` |
+| `scripts/analysis/R/figures/Figure_S6.png` | `results/figures/supplementary/Figure_S6.png` | `98569962dc0711105ade1674de08bdc6a04de64bf44ff2435e4fca1c9dc56c48` |
+| `scripts/analysis/R/figures/Figure_S7.png` | `results/figures/supplementary/Figure_S7.png` | `53d8d5ae385548da728dbc7358a2d90c37cc34f87121db6b97812f3c57110839` |
 | `scripts/analysis/R/figures/fig_epitope_match_disease.png` | `results/figures/legacy/fig_epitope_match_disease.png` | `cbe413fd80fe58afd720df7430539fbf1c2d2f1990cada5c73ce75dd54564f04` |
 | `scripts/analysis/R/figures/fig_epitope_match_location.png` | `results/figures/legacy/fig_epitope_match_location.png` | `f51a11278b0fef5d11f81b3d7d13038bdde800bafd36b9aeafa7c270dfc0da82` |
 | `scripts/analysis/R/figures/fig_epitope_match_source.png` | `results/figures/legacy/fig_epitope_match_source.png` | `497fba70bcaa368fde863ea15ee933efea980076591f7bf1dc959b83c23d0f08` |
 | `scripts/analysis/R/figures/fig_rsa_matched_unmatched.png` | `results/figures/legacy/fig_rsa_matched_unmatched.png` | `f51a11278b0fef5d11f81b3d7d13038bdde800bafd36b9aeafa7c270dfc0da82` |
-| `scripts/analysis/R/figures/localization_enrichment.png` | `results/figures/legacy/localization_enrichment.png` | `7e02e155281115c4403179de2935ac5726d3f2e7c04053c63f000411878f611c` |
-| `scripts/analysis/R/figures/matched_localization.png` | `results/figures/exploratory/matched_localization.png` | `45ffe55de506f7ca2387db7bcf8e29e75c0ef9d12803a4117b20c7c0a6c7345f` |
-| `CR_proj_paper.pdf` | `docs/CR_proj_paper.pdf` | `a01ebcf08ed88dc1f44105bee342692894fe6b51c9923be2c6a2b35e644c5b85` |
