@@ -14,9 +14,7 @@ __pycache__/
 Thumbs.db
 
 # Data (adjust depending on what you want to share)
-data/raw/
-data/intermediate/
-data/proccesed/
+/data/
 
 # Results (optional)
 results/
@@ -28,3 +26,6 @@ scripts/python/8_Epitope_clustering.py
 
 # R files
 .Rhistory
+
+# Archived data
+/maybe_redundant_files/
