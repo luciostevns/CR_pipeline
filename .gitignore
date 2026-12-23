@@ -36,3 +36,10 @@ scripts/python/8_Epitope_clustering.py
 
 # Archived data
 /maybe_redundant_files/
+
+# Local Python packaging
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/

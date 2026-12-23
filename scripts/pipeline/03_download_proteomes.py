@@ -11,7 +11,6 @@ from crossreactivity.io import (
     PROTEOMES_DIR,
     REPORTS_DIR,
     UNIPROT_RAW_DIR,
-    load_csv,
 )
 
 
@@ -23,7 +22,7 @@ def load_proteome_ids() -> list[str]:
     proteome_ids_path = PROTEOMES_DIR / "proteome_ids.csv"
 
     proteome_ids = (
-        load_csv(proteome_ids_path)
+        pd.read_csv(proteome_ids_path, dtype=str)
         .iloc[:, 0]
         .dropna()
         .astype(str)

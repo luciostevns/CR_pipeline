@@ -7,7 +7,6 @@ from crossreactivity.io import (
     BACKGROUND_DIR,
     PROCESSED_DIR,
     SUPPLEMENTARY_FIGURES_DIR,
-    load_csv,
     clean_id,
 )
 
@@ -52,12 +51,14 @@ def main():
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
 
     # Load data
-    matched = load_csv(
-        PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv"
+    matched = pd.read_csv(
+        PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv",
+        dtype=str,
     )
 
-    background = load_csv(
-        BACKGROUND_DIR / "background_predictions.csv"
+    background = pd.read_csv(
+        BACKGROUND_DIR / "background_predictions.csv",
+        dtype=str,
     )
 
     # Standardize column names and data types

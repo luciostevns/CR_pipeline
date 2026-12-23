@@ -9,7 +9,6 @@ from crossreactivity.io import (
     IEDB_DIR,
     MATCHING_DIR,
     PROTEOMES_DIR,
-    load_csv,
     save_csv,
 )
 
@@ -17,13 +16,15 @@ from crossreactivity.io import (
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     print("Loading data...")
 
-    protein_sequences = load_csv(
-        PROTEOMES_DIR / "protein_sequences.csv"
+    protein_sequences = pd.read_csv(
+        PROTEOMES_DIR / "protein_sequences.csv",
+        dtype=str,
     )
-    protein_occurrences = load_csv(
-        PROTEOMES_DIR / "protein_occurrences.csv"
+    protein_occurrences = pd.read_csv(
+        PROTEOMES_DIR / "protein_occurrences.csv",
+        dtype=str,
     )
-    iedb_data = load_csv(IEDB_DIR / "wrangled_IEDB.csv")
+    iedb_data = pd.read_csv(IEDB_DIR / "wrangled_IEDB.csv", dtype=str)
 
     return protein_sequences, protein_occurrences, iedb_data
 

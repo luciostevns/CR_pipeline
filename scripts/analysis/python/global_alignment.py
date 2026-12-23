@@ -12,7 +12,6 @@ from crossreactivity.io import (
     PREDICTIONS_DIR,
     PROTEOMES_DIR,
     TABLES_DIR,
-    load_csv,
     save_csv,
     clean_id,
 )
@@ -20,8 +19,8 @@ from crossreactivity.io import (
 
 # ---------------------- Load data ---------------------- #
 
-matches = load_csv(MATCHING_DIR / "iedb_match_regions_long.csv")
-pathogens = load_csv(PROTEOMES_DIR / "protein_sequences.csv")
+matches = pd.read_csv(MATCHING_DIR / "iedb_match_regions_long.csv", dtype=str)
+pathogens = pd.read_csv(PROTEOMES_DIR / "protein_sequences.csv", dtype=str)
 fasta_path = PREDICTIONS_DIR / "matched_iedb_source_proteins.fasta"
 
 matches["IEDB_Protein_ID"] = matches["IEDB_Protein_ID"].map(clean_id)

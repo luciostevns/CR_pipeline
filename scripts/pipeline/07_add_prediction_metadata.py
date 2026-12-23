@@ -8,7 +8,6 @@ from crossreactivity.io import (
     PREDICTIONS_DIR,
     PROTEOMES_DIR,
     REPORTS_DIR,
-    load_csv,
     save_csv,
 )
 from crossreactivity.reference_data import GRAM_STATUS
@@ -74,20 +73,22 @@ def load_prediction_inputs():
     deeploc_dir = DEEPLOC_DIR
 
     print("Loading region-labeled long match results...")
-    match_df = load_csv(MATCHING_DIR / "iedb_match_regions_long.csv")
+    match_df = pd.read_csv(MATCHING_DIR / "iedb_match_regions_long.csv", dtype=str)
 
     print("Loading pathogen protein metadata...")
-    protein_sequences = load_csv(
-        PROTEOMES_DIR / "protein_sequences.csv"
+    protein_sequences = pd.read_csv(
+        PROTEOMES_DIR / "protein_sequences.csv",
+        dtype=str,
     )
 
     print("Loading pathogen DeepLoc prediction manifest...")
-    deeploc_manifest = load_csv(
-        PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv"
+    deeploc_manifest = pd.read_csv(
+        PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv",
+        dtype=str,
     )
 
     print("Loading IEDB metadata...")
-    iedb_data = load_csv(IEDB_DIR / "wrangled_IEDB.csv")
+    iedb_data = pd.read_csv(IEDB_DIR / "wrangled_IEDB.csv", dtype=str)
 
     print("Loading NetSurfP IEDB predictions...")
     netsurfp_iedb_files = sorted(

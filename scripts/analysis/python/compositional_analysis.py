@@ -8,7 +8,6 @@ from crossreactivity.io import (
     BACKGROUND_DIR,
     PROCESSED_DIR,
     SUPPLEMENTARY_FIGURES_DIR,
-    load_csv,
     clean_id,
 )
 
@@ -36,15 +35,17 @@ def location_counts(df, name):
 
 
 def main():
-    matched = load_csv(
-        PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv"
+    matched = pd.read_csv(
+        PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv",
+        dtype=str,
     ).rename(columns={
         "Pathogen_Protein_ID": "Protein_ID",
         "Pathogen_Protein_Length": "Length",
         "pathogen_prot_location": "Localization",
     })
-    background = load_csv(
-        BACKGROUND_DIR / "background_predictions.csv"
+    background = pd.read_csv(
+        BACKGROUND_DIR / "background_predictions.csv",
+        dtype=str,
     )
     for df in (matched, background):
         df["Protein_ID"] = df["Protein_ID"].map(clean_id)

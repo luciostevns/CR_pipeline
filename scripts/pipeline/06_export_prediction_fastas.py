@@ -8,7 +8,6 @@ from crossreactivity.io import (
     PREDICTIONS_DIR,
     PROTEOMES_DIR,
     REPORTS_DIR,
-    load_csv,
     clean_id,
     save_csv,
 )
@@ -25,8 +24,8 @@ def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
     protein_sequences_file = PROTEOMES_DIR / "protein_sequences.csv"
 
     print("Loading data files...")
-    match_df = load_csv(match_file)
-    protein_sequences = load_csv(protein_sequences_file)
+    match_df = pd.read_csv(match_file, dtype=str)
+    protein_sequences = pd.read_csv(protein_sequences_file, dtype=str)
 
     return match_df, protein_sequences
 

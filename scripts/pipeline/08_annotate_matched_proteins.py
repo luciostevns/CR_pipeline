@@ -9,7 +9,6 @@ from urllib3.util.retry import Retry
 from crossreactivity.io import (
     MATCHING_DIR,
     PROCESSED_DIR,
-    load_csv,
     save_csv,
 )
 
@@ -419,7 +418,7 @@ def load_existing_lookup() -> pd.DataFrame:
     if not LOOKUP_PATH.exists():
         return pd.DataFrame(columns=LOOKUP_COLS)
 
-    lookup = load_csv(LOOKUP_PATH)
+    lookup = pd.read_csv(LOOKUP_PATH, dtype=str)
     missing_cols = set(LOOKUP_COLS) - set(lookup.columns)
 
     if missing_cols:
@@ -727,7 +726,7 @@ def print_resolution_summary(lookup: pd.DataFrame) -> None:
 
 def main() -> None:
     print(f"Loading match table: {INPUT_PATH}")
-    match_df = load_csv(INPUT_PATH)
+    match_df = pd.read_csv(INPUT_PATH, dtype=str)
 
     targets = extract_targets(match_df)
     lookup = retrieve_mappings(targets)

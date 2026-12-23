@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools==82.0.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cr-pipeline"
+version = "0.1.0"
+description = "Research scripts and shared utilities for the CR_pipeline project"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "biopython",
+    "matplotlib",
+    "pandas",
+    "pyahocorasick",
+    "pycodamath @ git+https://bitbucket.org/genomicepidemiology/pycodamath.git@ab84edcc8b7fe4651d944bcf11abfbcd9b4b7a4f",
+    "PyYAML",
+    "requests",
+    "tqdm",
+    "urllib3",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["crossreactivity*"]

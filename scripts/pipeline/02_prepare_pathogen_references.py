@@ -8,22 +8,31 @@ from crossreactivity.io import (
     NCBI_RAW_DIR,
     PROTEOMES_DIR,
     UNIPROT_RAW_DIR,
-    load_tsv,
-    load_tsv_robust,
     save_csv,
 )
 from crossreactivity.uniprot import fetch_proteome_metadata
 
 
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    pathogen_ref = load_tsv_robust(NCBI_RAW_DIR / "isolates.tsv")
-
-    referenced_proteome = load_tsv(
-        UNIPROT_RAW_DIR / "Uniprot_raw_refferenced_bacterial_proteomes.tsv"
+    pathogen_ref = pd.read_csv(
+        NCBI_RAW_DIR / "isolates.tsv",
+        sep="\t",
+        dtype=str,
+        engine="python",
+        on_bad_lines="skip",
+        quoting=3,
     )
 
-    other_proteome = load_tsv(
-        UNIPROT_RAW_DIR / "Uniprot_raw_unrefferenced_bacterial_proteomes.tsv"
+    referenced_proteome = pd.read_csv(
+        UNIPROT_RAW_DIR / "Uniprot_raw_refferenced_bacterial_proteomes.tsv",
+        sep="\t",
+        dtype=str,
+    )
+
+    other_proteome = pd.read_csv(
+        UNIPROT_RAW_DIR / "Uniprot_raw_unrefferenced_bacterial_proteomes.tsv",
+        sep="\t",
+        dtype=str,
     )
 
     proteome = pd.concat(

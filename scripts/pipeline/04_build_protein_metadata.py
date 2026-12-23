@@ -7,7 +7,6 @@ from tqdm import tqdm
 from crossreactivity.io import (
     PROTEOMES_DIR,
     UNIPROT_RAW_DIR,
-    load_csv,
     save_csv,
 )
 
@@ -104,7 +103,10 @@ def print_audit(proteins: pd.DataFrame, occurrences: pd.DataFrame) -> None:
 
 def main() -> None:
     proteins = parse_fasta()
-    proteomes = load_csv(PROTEOMES_DIR / "pathogenic_bacteria_proteome.csv")
+    proteomes = pd.read_csv(
+        PROTEOMES_DIR / "pathogenic_bacteria_proteome.csv",
+        dtype=str,
+    )
     organism_cols = ["Proteome_ID", "Scientific_name", "Genus_species", "Strain"]
 
     raw_occurrences = proteins[["Protein_ID", "Proteome_ID"]].merge(
