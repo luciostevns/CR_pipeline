@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
@@ -117,8 +116,6 @@ save_csv(
 
 
 # ---------------------- Plot ---------------------- #
-# add line for oles formula: %id * np.sqrt(alignment_length) > 290 that shows cutoff for homology based on alignment length and identity
-# maybe simply define alignment length as the shortest of the two sequences, and then plot the line for that. This will give a better idea of what is considered homologous based on the alignment length and identity.
 
 fig, ax = plt.subplots(figsize=(9, 7))
 
@@ -144,18 +141,6 @@ ax.errorbar(
 
 ax.axvline(30, color="red", linestyle="--", label="30% identity")
 
-max_alignment_length = summary_df["Mean_Alignment_Length"].max()
-min_identity = max(1, 290 / np.sqrt(max_alignment_length))
-identity_values = np.linspace(min_identity, 100, 500)
-oles_alignment_lengths = (290 / identity_values) ** 2
-ax.plot(
-    identity_values,
-    oles_alignment_lengths,
-    color="black",
-    linestyle=":",
-    label=r"Oles cutoff: %ID $\times \sqrt{L}$ = 290",
-)
-
 ax.set_xlabel("Mean global percent identity (%)")
 ax.set_ylabel("Mean global alignment length")
 ax.legend()
@@ -167,9 +152,12 @@ fig.colorbar(
 )
 fig.tight_layout()
 
+figure_dir = DATA_DIR.parent / "scripts/analysis/R/figures"
+figure_dir.mkdir(parents=True, exist_ok=True)
+
 fig.savefig(
-    DATA_DIR / "proccesed/global_alignment_summary_plot.png",
-    dpi=300,
+    figure_dir / "global_alignment_summary_plot.png",
+    dpi=600,
 )
 
 plt.show()

@@ -36,7 +36,7 @@ match_data <- read_csv(
 )
 
 IEDB_data <- read_csv(
-  file.path(path_processed, "iedb_data_with_metadata.csv"),
+  file.path(path_intermediate, "wrangled_IEDB.csv"),
   show_col_types = FALSE
 )
 
@@ -210,7 +210,7 @@ assay_summary <- assay_support |>
 
 # Plot --------------------------------------------------------------------
 
-fig1 <- ggplot(
+fig3 <- ggplot(
   assay_summary,
   aes(
     x = n_retained_matches,
@@ -248,7 +248,7 @@ fig1 <- ggplot(
     )
   )
 
-fig1
+fig3
 ```
 
 ### Fig 5 Distribution of epitope matches by pathogen protein subcellular location and rsa.
@@ -256,7 +256,7 @@ fig1
 ```{r}
 # Prepare data ------------------------------------------------------------
 
-fig3_data <- match_data_no_histone_contaminants |>
+fig5_data <- match_data_no_histone_contaminants |>
   filter(
     !is.na(Assay_ID),
     !is.na(IEDB_Protein_ID),
@@ -264,7 +264,7 @@ fig3_data <- match_data_no_histone_contaminants |>
     !is.na(Pathogen_Protein_ID)
   )
 
-match_location_analysis <- fig3_data |>
+match_location_analysis <- fig5_data |>
   filter(!is.na(pathogen_prot_location)) |>
   group_by(
     Assay_ID,
@@ -279,7 +279,7 @@ match_location_analysis <- fig3_data |>
   )
 
 # Count each match once per assay when calculating mean RSA.
-match_rsa_analysis <- fig3_data |>
+match_rsa_analysis <- fig5_data |>
   filter(between(rsa_pathogen_peptide_mean, 0, 1)) |>
   distinct(
     Assay_ID,
@@ -303,7 +303,7 @@ match_rsa_analysis <- fig3_data |>
 
 # Shared theme ------------------------------------------------------------
 
-fig3_theme <- theme_minimal() +
+fig5_theme <- theme_minimal() +
   theme(
     panel.grid = element_blank(),
     axis.line = element_line(color = "black"),
@@ -355,11 +355,11 @@ p_location <- ggplot(
   scale_y_log10() +
   guides(color = "none") +
   labs(
-    title = "A. Match count by pathogen protein location",
+    title = "A.",
     x = "Pathogen protein location",
     y = "Number of unique matches (log10 scale)"
   ) +
-  fig3_theme +
+  fig5_theme +
   theme(
     axis.text.x = element_text(angle = 45, hjust = 1)
   )
@@ -391,16 +391,16 @@ p_rsa <- ggplot(
   ) +
   scale_y_log10() +
   labs(
-    title = "B. Match count and mean pathogen peptide RSA",
+    title = "B.",
     x = "Mean matched-peptide RSA",
     y = "Number of unique matches (log10 scale)"
   ) +
-  fig3_theme
+  fig5_theme
 
 # Combine panels ----------------------------------------------------------
 
-fig3 <- (p_location + p_rsa) + plot_layout(guides = "keep")
-fig3
+fig5 <- (p_location + p_rsa) + plot_layout(guides = "keep")
+fig5
 ```
 
 ### Fig 6 Heatmap showing cross-reactivity potential between epitope source proteins and pathogen species
@@ -428,7 +428,7 @@ species_epitope_joined <- match_data_no_histone_contaminants |>
 
 # Plot --------------------------------------------------------------------
 
-fig4 <- ggplot(
+fig6 <- ggplot(
   species_epitope_joined,
   aes(
     x = Epitope_Source,
@@ -479,7 +479,7 @@ fig4 <- ggplot(
     )
   )
 
-fig4
+fig6
 ```
 
 ### Figure S1 Distribution of total amino acid content per pathogen species in the pathogen protein dataset
@@ -660,47 +660,6 @@ figs2 <- p_top15 + p_hist +
 figs2
 ```
 
-### Fig S3. Distribution of pathogen protein subcellular localization.
-
-```{r}
-# Prepare data ------------------------------------------------------------
-
-figS3_data <- match_data_no_histone_contaminants |>
-  distinct(Pathogen_Protein_ID, pathogen_prot_location) |>
-  mutate(
-    pathogen_prot_location = replace_na(
-      pathogen_prot_location,
-      "Unknown"
-    )
-  )
-
-# Plot --------------------------------------------------------------------
-
-figs3 <- ggplot(
-  figS3_data,
-  aes(x = fct_infreq(pathogen_prot_location))
-) +
-  geom_bar(fill = "darkseagreen3", color = "white") +
-  scale_y_continuous(
-    trans = "log1p",
-    breaks = c(0, 1, 10, 100, 1000)
-  ) +
-  labs(
-    x = "Matched pathogen protein location (DeepLoc Pro)",
-    y = "Number of unique pathogen protein IDs (log1p)"
-  ) +
-  theme_minimal() +
-  theme(
-    panel.grid = element_blank(),
-    axis.line = element_line(color = "black"),
-    axis.title.x = element_text(size = 9),
-    axis.title.y = element_text(size = 9),
-    axis.text.x = element_text(angle = 45, hjust = 1)
-  )
-
-figs3
-```
-
 ### Fig S4. Tissue specificity of matched IEDB source proteins
 
 ```{r}
@@ -764,11 +723,11 @@ hpa_results |>
 
 # Plot --------------------------------------------------------------------
 
-figs4_data <- hpa_results |>
+figs7_data <- hpa_results |>
   filter(!is.na(tau_tissue))
 
-figs4 <- ggplot(
-  figs4_data,
+figs7 <- ggplot(
+  figs7_data,
   aes(x = tau_tissue, y = n_matches_prot)
 ) +
   geom_point(size = 3, alpha = 0.8) +
@@ -793,16 +752,18 @@ figs4 <- ggplot(
   theme_minimal(base_size = 9) +
   theme(panel.grid.minor = element_blank())
 
-figs4
+figs7
 ```
 
-### epitope len and matches plot
+### Fig S3. epitope length and number of matches shows no association
 
 ```{r}
 matched <- match_data_clean |>
   mutate(epitope_len = str_length(IEDB_Epitope_Sequence)) |>
-  summarise(N_matches = n_distinct(Match_ID),
-            .by = c(Assay_ID, epitope_len))
+  summarise(
+    N_matches = n_distinct(Match_ID),
+    .by = c(Assay_ID, epitope_len)
+  )
 
 all_epitopes <- IEDB_data |>
   mutate(epitope_len = str_length(Sequence)) |>
@@ -810,636 +771,118 @@ all_epitopes <- IEDB_data |>
   left_join(matched, by = c("Assay_ID", "epitope_len")) |>
   mutate(N_matches = coalesce(N_matches, 0L))
 
-make_plots <- function(dat, title) {
-  means <- dat |>
-    summarise(N_matches = mean(N_matches), .by = epitope_len)
+means <- all_epitopes |>
+  summarise(mean_matches = mean(N_matches), .by = epitope_len)
 
-  label <- function(d) {
-    fit <- lm(N_matches ~ epitope_len, d)
-    sprintf("Slope = %.3f\nR² = %.3f",
-            coef(fit)[2], summary(fit)$r.squared)
-  }
+fit <- lm(N_matches ~ epitope_len, data = all_epitopes)
+fit_summary <- summary(fit)
 
-  common <- list(
-    geom_smooth(method = "lm", formula = y ~ x, colour = "red"),
-    scale_x_continuous(breaks = scales::breaks_width(1)),
-    theme_classic()
-  )
-
-  list(
-    raw = ggplot(dat, aes(epitope_len, N_matches)) +
-      geom_jitter(width = 0.01, height = 0, alpha = 0.5) +
-      annotate("text", Inf, Inf, label = label(dat),
-               hjust = 1.1, vjust = 1.2) +
-      common +
-      labs(title = title, x = "Epitope length",
-           y = "Number of matches per assay"),
-
-    mean = ggplot(means, aes(epitope_len, N_matches)) +
-      geom_point(size = 3) +
-      annotate("text", Inf, Inf, label = label(means),
-               hjust = 1.1, vjust = 1.2) +
-      common +
-      labs(title = paste(title, "— means"), x = "Epitope length",
-           y = "Mean number of matches per assay")
-  )
-}
-
-all_plots     <- make_plots(all_epitopes, "All epitopes")
-matched_plots <- make_plots(matched, "Matched epitopes")
-
-all_plots$raw
-all_plots$mean
-matched_plots$raw
-matched_plots$mean
-```
-
-### proportion of epitopes in protein that matched and didnt
-
-```{r}
-# Prepare eligible IEDB epitopes -------------------------------------------
-
-epitope_keys <- c(
-  "IEDB_Protein_ID",
-  "Epitope_Sequence",
-  "Epitope_Start",
-  "Epitope_End"
+fit_label <- sprintf(
+  "Slope = %.3f\nR² = %.3f\np = %.3g",
+  coef(fit)[2],
+  fit_summary$r.squared,
+  coef(fit_summary)["epitope_len", "Pr(>|t|)"]
 )
 
-# Match step 4's requirement for valid start and end coordinates.
-eligible_epitopes <- IEDB_data |>
-  transmute(
-    IEDB_Protein_ID = parse_uniprot_id(Protein_ID),
-    Epitope_Source = Protein_source,
-    Epitope_Sequence = Sequence,
-    Epitope_Start = suppressWarnings(
-      as.numeric(as.character(epitope_start_pos))
-    ),
-    Epitope_End = suppressWarnings(
-      as.numeric(as.character(epitope_end_pos))
-    )
-  ) |>
-  filter(
-    !is.na(IEDB_Protein_ID),
-    !is.na(Epitope_Source),
-    Epitope_Source != "",
-    !is.na(Epitope_Sequence),
-    !is.na(Epitope_Start),
-    !is.na(Epitope_End)
-  ) |>
-  mutate(
-    Epitope_Start = as.integer(Epitope_Start),
-    Epitope_End = as.integer(Epitope_End)
-  ) |>
-  distinct()
-
-# Identify epitopes with at least one retained match ------------------------
-
-matched_epitope_keys <- match_data_no_histone_contaminants |>
-  transmute(
-    IEDB_Protein_ID = parse_uniprot_id(IEDB_Protein_ID),
-    Epitope_Sequence = IEDB_Epitope_Sequence,
-    Epitope_Start = as.integer(as.character(Epitope_Start)),
-    Epitope_End = as.integer(as.character(Epitope_End))
-  ) |>
-  distinct() |>
-  mutate(has_match = TRUE)
-
-epitope_match_status <- eligible_epitopes |>
-  left_join(matched_epitope_keys, by = epitope_keys) |>
-  mutate(has_match = replace_na(has_match, FALSE))
-
-# Calculate counts within each source -------------------------------------
-
-source_match_summary <- epitope_match_status |>
-  group_by(Epitope_Source) |>
-  summarise(
-    n_matched = sum(has_match),
-    n_unmatched = sum(!has_match),
-    .groups = "drop"
-  ) |>
-  mutate(
-    Epitope_Source = fct_reorder(Epitope_Source, n_matched)
-  )
-
-source_match_plot_data <- source_match_summary |>
-  pivot_longer(
-    cols = c(n_unmatched, n_matched),
-    names_to = "match_status",
-    values_to = "count"
-  ) |>
-  mutate(
-    signed_count = if_else(
-      match_status == "n_unmatched",
-      -count,
-      count
-    ),
-    match_status = factor(
-      match_status,
-      levels = c("n_unmatched", "n_matched"),
-      labels = c("Unmatched", "Matched")
-    )
-  )
-
-# Plot --------------------------------------------------------------------
-
-fig_epitope_match_source <- ggplot(
-  source_match_plot_data,
-  aes(
-    x = signed_count,
-    y = Epitope_Source,
-    fill = match_status
-  )
+figs3 <- ggplot(
+  all_epitopes, aes(epitope_len, N_matches)
 ) +
-  geom_col(width = 0.8) +
-  geom_vline(xintercept = 0, color = "grey30", linewidth = 0.4) +
-  scale_x_continuous(
-    breaks = function(limits) {
-      seq(
-        floor(limits[1] / 5) * 5,
-        ceiling(limits[2] / 5) * 5,
-        by = 5
-      )
-    },
-    labels = function(x) abs(x),
-    expand = expansion(mult = 0.05)
+  geom_jitter(
+    aes(colour = "Individual epitopes"),
+    width = 0.15, height = 0, alpha = 0.3
   ) +
-  scale_fill_manual(
-    values = c(
-      "Unmatched" = "#B8B8B8",
-      "Matched" = "#2A788E"
-    )
-  ) +
-  labs(
-    x = "Number of epitopes",
-    y = "Epitope source protein",
-    fill = NULL,
-    subtitle = "Unmatched \u2190                 \u2192 Matched"
-  ) +
-  theme_minimal() +
-  theme(
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank(),
-    axis.text.y = element_blank(),
-    axis.ticks.y = element_blank(),
-    legend.position = "top"
-  )
-
-fig_epitope_match_source
-```
-
-### proportion of epitopes in disease that matched and didnt
-
-```{r}
-# Prepare eligible epitope–disease combinations -----------------------------
-
-disease_epitopes <- IEDB_data |>
-  transmute(
-    IEDB_Protein_ID = parse_uniprot_id(Protein_ID),
-    Epitope_Sequence = Sequence,
-    Epitope_Start = suppressWarnings(
-      as.numeric(as.character(epitope_start_pos))
-    ),
-    Epitope_End = suppressWarnings(
-      as.numeric(as.character(epitope_end_pos))
-    ),
-    Disease
-  ) |>
-  filter(
-    !is.na(IEDB_Protein_ID),
-    !is.na(Epitope_Sequence),
-    !is.na(Epitope_Start),
-    !is.na(Epitope_End),
-    !is.na(Disease),
-    Disease != ""
-  ) |>
-  mutate(
-    Epitope_Start = as.integer(Epitope_Start),
-    Epitope_End = as.integer(Epitope_End)
-  ) |>
-  distinct()
-
-# Identify matched epitopes within each disease ----------------------------
-
-matched_disease_keys <- match_data_no_histone_contaminants |>
-  transmute(
-    IEDB_Protein_ID = parse_uniprot_id(IEDB_Protein_ID),
-    Epitope_Sequence = IEDB_Epitope_Sequence,
-    Epitope_Start = as.integer(as.character(Epitope_Start)),
-    Epitope_End = as.integer(as.character(Epitope_End)),
-    Disease
-  ) |>
-  distinct() |>
-  mutate(has_match = TRUE)
-
-disease_match_status <- disease_epitopes |>
-  left_join(
-    matched_disease_keys,
-    by = c(
-      "IEDB_Protein_ID",
-      "Epitope_Sequence",
-      "Epitope_Start",
-      "Epitope_End",
-      "Disease"
-    )
-  ) |>
-  mutate(has_match = replace_na(has_match, FALSE))
-
-# Calculate counts within each disease ------------------------------------
-
-disease_match_summary <- disease_match_status |>
-  group_by(Disease) |>
-  summarise(
-    n_matched = sum(has_match),
-    n_unmatched = sum(!has_match),
-    .groups = "drop"
-  ) |>
-  mutate(
-    Disease = fct_reorder(Disease, n_matched)
-  )
-
-disease_match_plot_data <- disease_match_summary |>
-  pivot_longer(
-    cols = c(n_unmatched, n_matched),
-    names_to = "match_status",
-    values_to = "count"
-  ) |>
-  mutate(
-    signed_count = if_else(
-      match_status == "n_unmatched",
-      -count,
-      count
-    ),
-    match_status = factor(
-      match_status,
-      levels = c("n_unmatched", "n_matched"),
-      labels = c("Unmatched", "Matched")
-    )
-  )
-
-# Plot --------------------------------------------------------------------
-
-fig_epitope_match_disease <- ggplot(
-  disease_match_plot_data,
-  aes(
-    x = signed_count,
-    y = Disease,
-    fill = match_status
-  )
-) +
-  geom_col(width = 0.8) +
-  geom_vline(xintercept = 0, color = "grey30", linewidth = 0.4) +
-  scale_x_continuous(
-    breaks = function(limits) {
-      seq(
-        floor(limits[1] / 10) * 10,
-        ceiling(limits[2] / 10) * 10,
-        by = 10
-      )
-    },
-    labels = function(x) abs(x),
-    expand = expansion(mult = 0.05)
-  ) +
-  scale_y_discrete(
-    labels = function(x) str_wrap(x, width = 40)
-  ) +
-  scale_fill_manual(
-    values = c(
-      "Unmatched" = "#B8B8B8",
-      "Matched" = "#2A788E"
-    )
-  ) +
-  labs(
-    x = "Number of epitopes",
-    y = "Disease",
-    fill = NULL,
-    subtitle = "Unmatched \u2190                 \u2192 Matched"
-  ) +
-  theme_minimal() +
-  theme(
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank(),
-    axis.text.y = element_text(size = 8),
-    legend.position = "top"
-  )
-
-fig_epitope_match_disease
-```
-
-### RSA comparison between matched and unmatched epitopes
-
-```{r}
-# Prepare unique epitopes with full-epitope RSA ----------------------------
-
-rsa_epitopes <- IEDB_data |>
-  transmute(
-    IEDB_Protein_ID = parse_uniprot_id(Protein_ID),
-    Epitope_Sequence = Sequence,
-    Epitope_Start = suppressWarnings(
-      as.numeric(as.character(epitope_start_pos))
-    ),
-    Epitope_End = suppressWarnings(
-      as.numeric(as.character(epitope_end_pos))
-    ),
-    rsa_epitope_mean = suppressWarnings(
-      as.numeric(as.character(rsa_epitope_mean))
-    )
-  ) |>
-  filter(
-    !is.na(IEDB_Protein_ID),
-    !is.na(Epitope_Sequence),
-    !is.na(Epitope_Start),
-    !is.na(Epitope_End),
-    between(rsa_epitope_mean, 0, 1)
-  ) |>
-  mutate(
-    Epitope_Start = as.integer(Epitope_Start),
-    Epitope_End = as.integer(Epitope_End)
-  ) |>
-  distinct()
-
-# Assign matched/unmatched status ----------------------------------------
-
-epitope_rsa_comparison <- rsa_epitopes |>
-  left_join(
-    matched_epitope_keys,
-    by = epitope_keys
-  ) |>
-  mutate(
-    has_match = replace_na(has_match, FALSE),
-    match_status = factor(
-      if_else(has_match, "Matched", "Unmatched"),
-      levels = c("Unmatched", "Matched")
-    )
-  )
-
-# Compare RSA between groups ----------------------------------------------
-
-rsa_test <- wilcox.test(
-  rsa_epitope_mean ~ match_status,
-  data = epitope_rsa_comparison,
-  exact = FALSE
-)
-
-rsa_p_label <- paste0(
-  "Wilcoxon p ",
-  format.pval(rsa_test$p.value, digits = 3, eps = 0.001)
-)
-
-# Plot --------------------------------------------------------------------
-
-fig_rsa_matched_unmatched <- ggplot(
-  epitope_rsa_comparison,
-  aes(
-    x = rsa_epitope_mean,
-    y = match_status,
-    color = match_status
-  )
-) +
-  geom_boxplot(
-    orientation = "y",
-    width = 0.4,
-    outlier.shape = NA,
-    fill = "white"
+  geom_smooth(
+    aes(colour = "Linear regression"),
+    method = "lm", formula = y ~ x, se = FALSE
   ) +
   geom_point(
-    position = position_jitter(
-      width = 0,
-      height = 0.15,
-      seed = 123
-    ),
-    size = 1.5,
-    alpha = 0.3
+    data = means,
+    aes(y = mean_matches, colour = "Mean at each length"),
+    size = 2.5
   ) +
   annotate(
-    "text",
-    x = 0.98,
-    y = 1.5,
-    label = rsa_p_label,
-    hjust = 1,
-    size = 4
+    "text", x = Inf, y = Inf, label = fit_label,
+    hjust = 1.1, vjust = 1.2
   ) +
-  scale_x_continuous(
-    limits = c(0, 1),
-    breaks = seq(0, 1, 0.2)
-  ) +
-  scale_color_manual(
+  scale_colour_manual(
+    name = NULL,
     values = c(
-      "Unmatched" = "#888888",
-      "Matched" = "#2A788E"
+      "Individual epitopes" = "grey50",
+      "Mean at each length" = "#2A788E",
+      "Linear regression" = "red"
     )
   ) +
+  scale_x_continuous(breaks = scales::breaks_width(1)) +
   labs(
-    x = "Mean full-epitope RSA",
-    y = NULL
+    x = "Epitope length (amino acids)",
+    y = "Number of matches per epitope"
   ) +
-  theme_minimal() +
-  theme(
-    legend.position = "none",
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank(),
-    axis.line.x = element_line(color = "black")
-  )
+  theme_classic() +
+  theme(legend.position = "top")
 
-fig_rsa_matched_unmatched
-```
-
-### Location comparison between matched and unmatched epitopes
-
-```{r}
-# Prepare eligible epitopes with source-protein locations -------------------
-
-location_epitopes <- IEDB_data |>
-  transmute(
-    IEDB_Protein_ID = parse_uniprot_id(Protein_ID),
-    Epitope_Sequence = Sequence,
-    Epitope_Start = suppressWarnings(
-      as.numeric(as.character(epitope_start_pos))
-    ),
-    Epitope_End = suppressWarnings(
-      as.numeric(as.character(epitope_end_pos))
-    ),
-    IEDB_prot_location = na_if(str_trim(IEDB_prot_location), "")
-  ) |>
-  filter(
-    !is.na(IEDB_Protein_ID),
-    !is.na(Epitope_Sequence),
-    !is.na(Epitope_Start),
-    !is.na(Epitope_End),
-    !is.na(IEDB_prot_location)
-  ) |>
-  mutate(
-    Epitope_Start = as.integer(Epitope_Start),
-    Epitope_End = as.integer(Epitope_End)
-  ) |>
-  distinct()
-
-# Identify epitopes with at least one retained match ------------------------
-
-matched_location_keys <- match_data_no_histone_contaminants |>
-  transmute(
-    IEDB_Protein_ID = parse_uniprot_id(IEDB_Protein_ID),
-    Epitope_Sequence = IEDB_Epitope_Sequence,
-    Epitope_Start = as.integer(as.character(Epitope_Start)),
-    Epitope_End = as.integer(as.character(Epitope_End))
-  ) |>
-  distinct() |>
-  mutate(has_match = TRUE)
-
-location_match_status <- location_epitopes |>
-  left_join(
-    matched_location_keys,
-    by = c(
-      "IEDB_Protein_ID",
-      "Epitope_Sequence",
-      "Epitope_Start",
-      "Epitope_End"
-    )
-  ) |>
-  mutate(has_match = replace_na(has_match, FALSE))
-
-# Calculate counts within each location -----------------------------------
-
-location_match_summary <- location_match_status |>
-  group_by(IEDB_prot_location) |>
-  summarise(
-    n_matched = sum(has_match),
-    n_unmatched = sum(!has_match),
-    .groups = "drop"
-  ) |>
-  mutate(
-    IEDB_prot_location = fct_reorder(
-      IEDB_prot_location,
-      n_matched
-    )
-  )
-
-location_match_plot_data <- location_match_summary |>
-  pivot_longer(
-    cols = c(n_unmatched, n_matched),
-    names_to = "match_status",
-    values_to = "count"
-  ) |>
-  mutate(
-    signed_count = if_else(
-      match_status == "n_unmatched",
-      -count,
-      count
-    ),
-    match_status = factor(
-      match_status,
-      levels = c("n_unmatched", "n_matched"),
-      labels = c("Unmatched", "Matched")
-    )
-  )
-
-# Plot --------------------------------------------------------------------
-
-fig_epitope_match_location <- ggplot(
-  location_match_plot_data,
-  aes(
-    x = signed_count,
-    y = IEDB_prot_location,
-    fill = match_status
-  )
-) +
-  geom_col(width = 0.8) +
-  geom_vline(xintercept = 0, color = "grey30", linewidth = 0.4) +
-  scale_x_continuous(
-    breaks = function(limits) {
-      seq(
-        floor(limits[1] / 50) * 50,
-        ceiling(limits[2] / 50) * 50,
-        by = 50
-      )
-    },
-    labels = function(x) abs(x),
-    expand = expansion(mult = 0.05)
-  ) +
-  scale_y_discrete(
-    labels = function(x) str_wrap(x, width = 40)
-  ) +
-  scale_fill_manual(
-    values = c(
-      "Unmatched" = "#B8B8B8",
-      "Matched" = "#2A788E"
-    )
-  ) +
-  labs(
-    x = "Number of epitopes",
-    y = "IEDB source-protein location",
-    fill = NULL,
-    subtitle = "Unmatched \u2190                 \u2192 Matched"
-  ) +
-  theme_minimal() +
-  theme(
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank(),
-    axis.text.y = element_text(size = 8),
-    legend.position = "top"
-  )
-
-fig_epitope_match_location
+figs3
 ```
 
 ### Saving neat figures
 
 ```{r}
 ggsave(
-  "figures/Figure_1.png",
-  plot = fig1,
-  width = 190,
-  height = 180,
-  units = "mm"
-)
-
-ggsave(
   "figures/Figure_3.png",
   plot = fig3,
-  width = 200,
-  height = 100,
-  units = "mm"
+  width = 190,
+  height = 180,
+  units = "mm",
+  dpi = 600
 )
 
 ggsave(
-  "figures/Figure_4.png",
-  plot = fig4,
+  "figures/Figure_5.png",
+  plot = fig5,
+  width = 200,
+  height = 100,
+  units = "mm",
+  dpi = 600
+)
+
+ggsave(
+  "figures/Figure_6.png",
+  plot = fig6,
   width = 240,
   height = 150,
-  units = "mm"
-)
+  units = "mm",
+  dpi = 600)
 
 ggsave(
   "figures/Figure_S1.png",
   plot = figs1,
   width = 300,
   height = 160,
-  units = "mm"
-)
+  units = "mm",
+  dpi = 600)
 
 ggsave(
   "figures/Figure_S2.png",
   plot = figs2,
   width = 300,
   height = 160,
-  units = "mm"
-)
+  units = "mm",
+  dpi = 600)
 
 ggsave(
-  "figures/Figure_S3.png",
-  plot = figs3,
+  "figures/Figure_S7.png",
+  plot = figs7,
   width = 180,
   height = 100,
-  units = "mm"
-)
+  units = "mm",
+  dpi = 600)
 
-ggsave(
-  "figures/Figure_S4.png",
-  plot = figs4,
-  width = 180,
-  height = 100,
-  units = "mm"
-)
+ggsave("figures/Figure_s3.png",
+       plot = figs3,
+       width = 180,
+       height = 100,
+       units = "mm",
+       dpi = 600)
+
 ```
 
 ### looking
@@ -1499,7 +942,7 @@ selected_sources <- c(
   "Stress-70 protein, mitochondrial"
 )
 
-cytoplasmic_pct_by_source <- fig3_data |>
+cytoplasmic_pct_by_source <- fig5_data |>
   filter(
     !is.na(Epitope_Source),
     !is.na(pathogen_prot_location)
