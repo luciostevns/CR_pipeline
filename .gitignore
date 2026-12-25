@@ -48,3 +48,6 @@ dist/
 /.coverage
 /.coverage.*
 /htmlcov/
+
+# Local cleanup roadmap
+/CLEANUP_PLAN.md
