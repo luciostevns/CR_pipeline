@@ -21,11 +21,6 @@ Thumbs.db
 /results/tables/
 /results/figures/exploratory/
 
-# Python files
-scripts/python/iedb_old_new_analysis.py
-scripts/python/6_IEDB_pathogen_mismatch.py
-scripts/python/8_Epitope_clustering.py
-
 # R files
 .Rhistory
 /scripts/analysis/R/.quarto/
