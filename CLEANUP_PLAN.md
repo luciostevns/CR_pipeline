@@ -1,6 +1,6 @@
 # CR_pipeline cleanup roadmap
 
-**Current step — Phase 4, review test gaps.** Prioritize tests that catch likely regressions. Use terminal coverage only when useful, with no percentage target.
+**Current step — Phase 6, Python code organization. Further Phase 4 tests are deferred.** Prioritize tests that catch likely regressions. Use terminal coverage only when useful, with no percentage target.
 
 R and Quarto work is deferred across all phases while a possible Python migration is under consideration. Leave the existing R files and environment unchanged. Revisit phases 2 and 7 after that decision.
 
@@ -45,7 +45,7 @@ The old environment and the previous 117-entry export are the baseline. The new 
 **Why** — Duplicate numbering, spelling errors and mixed line endings make navigation and reviews harder.
 
 - [x] Draft an old-to-new filename table before moving files. Use snake_case, two-digit numbering for ordered steps and descriptive names for independent analyses.
-- [x] Apply sequential numbering 01–08 and use descriptive names for standalone analyses. Preserve published figure filenames.
+- [x] Number the core pipeline 01–05 and the prediction and annotation workflow 01–03 and use descriptive names for standalone analyses. Preserve published figure filenames.
 - [x] Update documentation, links and references together. Add .editorconfig and .gitattributes for UTF-8, consistent LF endings and indentation. Exclude binary files from text normalization.
 
 **Done when** links resolve, no active references point to old names and text-only changes are independently reviewable.
@@ -65,29 +65,33 @@ The old environment and the previous 117-entry export are the baseline. The new 
 - [x] Install development tools in the project .venv and configure coverage for all Python scripts.
 - [x] Record the baseline. All 29 tests passed. Shared modules covered 91/95 statements, pipeline scripts 61/1,026 and analysis scripts 0/158. Overall coverage was 152/1,279 (12%).
 - [ ] Review untested scripts and prioritize software checks for file handling, validation and error reporting.
-- [ ] Expand offline tests and compare the results with the baseline before Phase 5.
+- [ ] Expand offline tests and compare the results with the baseline when testing resumes.
 
-First pipeline test batch — five offline tests for CSV handling, duplicate keys and missing text in steps 07 and 08. All 34 tests passed. Steps 01–05 still lack direct tests.
+First table test batch — five offline tests for CSV handling, duplicate keys and missing text in what are now analysis steps 02 and 03. All 34 tests passed at that point.
 
 ## 5. Formatting and linting
 
 **Why** — Consistent style reduces review noise and exposes unused imports and variables.
 
-- [ ] Review Ruff findings in Python. Defer lintr and styler.
-- [ ] Apply reviewed formatting separately. Consider pre-commit hooks after the checks are stable.
+- [x] Review Ruff findings in Python. Defer lintr and styler.
+- [x] Apply reviewed formatting separately. Consider pre-commit hooks after the checks are stable.
 
 **Done when** checks and tests pass, exceptions are documented and the formatting diff contains no logic changes.
+
+Verified commit `9f3a723`. Ruff passed across 24 files and all 34 tests passed. The pycodamath import registers the pandas accessor. Existing Python files had unchanged syntax trees outside top-level imports. The commit also added pipeline tests.
 
 ## 6. Python code organization
 
 **Why** — Long scripts mix command-line entry points and reusable functions, making changes difficult to isolate.
 
-- [ ] Review the 922-line metadata script and 744-line annotation script first for duplication, naming, error handling and responsibilities.
+- [ ] Review the 769-line metadata script and 677-line annotation script for duplication, naming, error handling and responsibilities.
 - [ ] Separate reusable helpers in src/crossreactivity from executable scripts. Review configuration ownership and avoid duplicating settings.
 - [ ] Give the global alignment script a main guard. Verify imports do not run work or write files.
 - [ ] Review one file at a time with regression checks before and after each change.
 
 **Done when** entry points remain compatible, imports are safe and comparisons show no unintended output changes.
+
+**Step 05 baseline.** The existing `iedb_match_regions_long.csv` contains 4,874 distinct `Match_ID` values across 10,189 expanded rows. These counts describe the saved run. Compare row contents as well as counts when reviewing future changes.
 
 ## 7. Quarto organization (deferred)
 

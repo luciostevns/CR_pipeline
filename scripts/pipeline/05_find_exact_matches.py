@@ -1,3 +1,10 @@
+"""Write exact matches to iedb_match_regions_long.csv.
+
+The search operates on protein IDs. After filtering within each assay and
+protein pair, the pipeline assigns positional match IDs and expands the rows
+to proteome occurrences. All reported intervals are one-based and inclusive.
+"""
+
 from collections import defaultdict
 
 import ahocorasick
@@ -9,6 +16,7 @@ from crossreactivity.paths import IEDB_DIR, MATCHING_DIR, PROTEOMES_DIR
 
 
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Load sequences, protein occurrences and IEDB assay rows in that order."""
     print("Loading data...")
 
     protein_sequences = pd.read_csv(
@@ -28,8 +36,9 @@ def prepare_epitopes(iedb_data: pd.DataFrame) -> list[tuple]:
     """
     Prepare IEDB epitopes for matching.
 
-    Keep epitopes with both protein coordinates. The start position
-    is used to calculate individual match coordinates on the IEDB protein.
+    Keep rows with two numeric coordinates. The start anchors the match
+    coordinates. The end is carried through without checking the span against
+    the sequence length. Each tuple follows the unpacking order in build_automaton.
     """
 
     iedb_data = iedb_data.copy()
@@ -80,6 +89,7 @@ def build_automaton(epitopes: list[tuple]) -> ahocorasick.Automaton:
     automaton = ahocorasick.Automaton()
     sub_map = defaultdict(list)
 
+    # Count substring occurrences, including repeated keys in sub_map.
     total_kmers = 0
 
     for (
@@ -100,6 +110,8 @@ def build_automaton(epitopes: list[tuple]) -> ahocorasick.Automaton:
 
                 sub = epitope[i : i + length]
 
+                # Each payload preserves the assay fields and the zero-based offset.
+                # Its field order matches the hit_list unpacking in find_matches.
                 sub_map[sub].append(
                     (
                         assay_id,
@@ -135,8 +147,9 @@ def find_matches(
     """
     Find all exact substring matches in pathogen protein sequences.
 
-    Each unique Protein_ID is searched once. Occurrence metadata is attached
-    only after duplicate and nested-match filtering.
+    Step 04 supplies one row per protein ID. Each hit produces a tuple in
+    the column order below. Only nonempty results include IEDB_Epitope_Length.
+    Occurrence metadata is attached after nested-match filtering.
     """
 
     matches = []
@@ -168,11 +181,11 @@ def find_matches(
                 response,
                 effector_cell,
             ) in hit_list:
-                # 1-based coordinates on pathogen protein
+                # end_idx is zero-based and inclusive. Report both endpoints one-based.
                 pathogen_match_start = end_idx - match_len + 2
                 pathogen_match_end = end_idx + 1
 
-                # 1-based coordinates on original IEDB protein
+                # The IEDB start is already one-based. The offset starts at zero.
                 iedb_match_start = ep_start + epitope_offset
                 iedb_match_end = iedb_match_start + match_len - 1
 
@@ -238,7 +251,8 @@ def remove_nested(match_df: pd.DataFrame) -> pd.DataFrame:
     Within each assay–IEDB protein–pathogen protein combination, a match is
     removed only when both its pathogen interval and its IEDB interval are
     fully contained within the corresponding intervals of the same retained
-    longer match.
+    match. Longer matches are considered first. Identical interval pairs also
+    satisfy the containment check, so only the first such row survives.
 
     This preserves matches that map the same pathogen region to a distinct
     position in the IEDB protein, or vice versa.
@@ -318,6 +332,9 @@ def expand_pathogen_metadata(
 ) -> pd.DataFrame:
     """
     Expand retained protein-level matches to one row per proteome occurrence.
+
+    The left join keeps unmatched rows with missing occurrence metadata.
+    Empty inputs retain their original columns without the occurrence fields.
     """
     if match_df.empty:
         return match_df.copy()
@@ -358,6 +375,12 @@ def expand_pathogen_metadata(
 
 
 def add_match_ids(match_df: pd.DataFrame) -> pd.DataFrame:
+    """Assign a run-specific ID to each distinct positional match.
+
+    Rows share an ID when both protein IDs, the matched sequence and both
+    coordinate intervals agree. Assay and proteome occurrence do not define
+    the ID. Numbering can change when the set of matches changes.
+    """
     core_match_columns = [
         "IEDB_Protein_ID",
         "Pathogen_Protein_ID",
@@ -378,6 +401,7 @@ def add_match_ids(match_df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
+    """Filter protein-level hits, assign match IDs and write the expanded table."""
     protein_sequences, protein_occurrences, iedb_data = load_input_data()
 
     epitopes = prepare_epitopes(iedb_data)

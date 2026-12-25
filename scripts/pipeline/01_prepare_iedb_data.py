@@ -1,4 +1,5 @@
-# Imports
+"""Prepare the IEDB export and report how many records remain after each step."""
+
 import pandas as pd
 
 from crossreactivity.config import config
@@ -6,6 +7,7 @@ from crossreactivity.paths import IEDB_DIR, IEDB_RAW_DIR
 
 
 def standardize_iedb_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Select export columns and give them consistent names in output order."""
     rename_dict = {
         "Assay ID - IEDB IRI": "Assay_ID",
         "Epitope - Name": "Sequence",
@@ -22,12 +24,23 @@ def standardize_iedb_columns(df: pd.DataFrame) -> pd.DataFrame:
         "MHC Restriction - Name": "MHC_restriction",
     }
 
-    cols_to_keep = list(rename_dict.values())
+    required = {
+        "Assay_ID",
+        "Disease",
+        "Sequence",
+        "Protein_ID",
+        "Disease_info",
+        "Modified_residues",
+    }
+    missing = [name for name, alias in rename_dict.items() if alias in required and name not in df]
+    if missing:
+        raise ValueError(f"Missing required IEDB columns: {', '.join(missing)}")
 
-    return df.rename(columns=rename_dict).filter(cols_to_keep)
+    return df.rename(columns=rename_dict).filter(items=list(rename_dict.values()))
 
 
 def clean_iedb_data(df: pd.DataFrame) -> pd.DataFrame:
+    """Clean disease labels and sequences and extract protein IDs from URLs."""
     df = df.copy()
 
     df["Disease"] = df["Disease"].fillna("").astype(str).str.strip()
@@ -44,14 +57,10 @@ def clean_iedb_data(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def remove_nested_epitopes(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Remove nested epitopes, i.e. sequences that are fully contained
-    within another sequence from the same protein.
-    """
-
+    """Remove sequences contained in longer sequences from the same protein."""
     grouped_results = []
 
-    for protein_id, group in df.groupby("Protein_ID", sort=False):
+    for _, group in df.groupby("Protein_ID", sort=False):
         group = group.copy()
         seqs = group["Sequence"].tolist()
 
@@ -65,94 +74,58 @@ def remove_nested_epitopes(df: pd.DataFrame) -> pd.DataFrame:
         group["Is_nested"] = is_nested
         grouped_results.append(group)
 
+    if not grouped_results:
+        raise ValueError("No rows with a protein ID remain for nested sequence filtering.")
+
     df = pd.concat(grouped_results, ignore_index=True)
 
     return df[~df["Is_nested"]].drop(columns=["Is_nested"])
 
 
 def main() -> None:
+    """Read the export, summarize each filtering stage and save the retained records."""
     iedb_df = pd.read_csv(IEDB_RAW_DIR / "tcell_table_export_1781203145.csv")
+    iedb_df = clean_iedb_data(standardize_iedb_columns(iedb_df))
 
-    print(f"IEDB dataset size: {len(iedb_df)}")
-
-    # Standardize and clean columns
-    iedb_df = standardize_iedb_columns(iedb_df)
-    iedb_df = clean_iedb_data(iedb_df)
-
-    print(f"Dataset size before removing non-autoimmune: {len(iedb_df)}")
-    print(f"Unique all assays: {iedb_df['Assay_ID'].nunique()}")
-
-    # ------------------------------------------------------------
-    # 1. Keep autoimmune rows only
-    # ------------------------------------------------------------
     autoimmune = (
         iedb_df[iedb_df["Disease_info"] == "Occurrence of autoimmune disease"]
         .copy()
         .drop(columns=["Disease_info"])
     )
 
-    print(f"Dataset size after removing non-autoimmune: {len(autoimmune)}")
-    print(f"Unique autoimmune assays: {autoimmune['Assay_ID'].nunique()}")
-
-    # ------------------------------------------------------------
-    # 2. Drop duplicate Protein_ID + Sequence + Modified_residues
-    # ------------------------------------------------------------
-    print(f"Dataset size before duplicate filtering: {len(autoimmune)}")
-    print(f"Unique assays before duplicate filtering: {autoimmune['Assay_ID'].nunique()}")
-
     unique_epitopes = autoimmune.drop_duplicates(
         subset=["Protein_ID", "Sequence", "Modified_residues"], keep="first"
     ).copy()
 
-    print(f"Dataset size after duplicate filtering: {len(unique_epitopes)}")
-    print(f"Unique assays after duplicate filtering: {unique_epitopes['Assay_ID'].nunique()}")
-    print(
-        "Unique Protein_ID + Sequence + Modified_residues groups:",
-        unique_epitopes[["Protein_ID", "Sequence", "Modified_residues"]].drop_duplicates().shape[0],
-    )
-
-    # Get length limits from config
-    min_len = config["filtering"]["min_epitope_length"]
-    max_len = config["filtering"]["max_epitope_length"]
-
-    # ------------------------------------------------------------
-    # 3. Remove modified residues
-    # ------------------------------------------------------------
     unmodified = unique_epitopes[unique_epitopes["Modified_residues"].isna()].copy()
 
-    print(f"Dataset size after filtering modified residues: {len(unmodified)}")
-    print(f"Unique assays after filtering modified residues: {unmodified['Assay_ID'].nunique()}")
-
-    # ------------------------------------------------------------
-    # 4. Filter epitope length
-    # ------------------------------------------------------------
+    min_len = config["filtering"]["min_epitope_length"]
+    max_len = config["filtering"]["max_epitope_length"]
     length_filtered = unmodified[
         unmodified["Sequence"].str.len().between(min_len, max_len, inclusive="both")
     ].copy()
-
-    print(f"Dataset size after filtering {min_len}-{max_len}: {len(length_filtered)}")
-    print(f"Unique assays after length filtering: {length_filtered['Assay_ID'].nunique()}")
-
-    # ------------------------------------------------------------
-    # 5. Remove nested epitopes
-    # ------------------------------------------------------------
     filtered_sequences = remove_nested_epitopes(length_filtered)
 
-    print(f"Dataset size after removing nested epitopes: {len(filtered_sequences)}")
-    print(
-        f"Unique retained assays after nested filtering: {filtered_sequences['Assay_ID'].nunique()}"
-    )
-    print(
-        f"Unique source proteins after final filtering: {filtered_sequences['Protein_ID'].nunique()}"
-    )
-    print(
-        "Unique final protein-sequence pairs:",
-        filtered_sequences[["Protein_ID", "Sequence"]].drop_duplicates().shape[0],
-    )
+    stages = [
+        ("Input", iedb_df),
+        ("Autoimmune only", autoimmune),
+        ("Duplicates removed", unique_epitopes),
+        ("Unmodified only", unmodified),
+        (f"Length {min_len}–{max_len}", length_filtered),
+        ("Nested sequences removed", filtered_sequences),
+    ]
+    print(f"{'Stage':<26} {'Rows':>10} {'Removed':>10} {'Unique assays':>15}")
+    previous = len(iedb_df)
+    for label, frame in stages:
+        count = len(frame)
+        removed = previous - count
+        print(f"{label:<26} {count:>10,} {removed:>10,} {frame['Assay_ID'].nunique():>15,}")
+        previous = count
 
-    # ------------------------------------------------------------
-    # 6. Save
-    # ------------------------------------------------------------
+    pairs = filtered_sequences[["Protein_ID", "Sequence"]].drop_duplicates()
+    print(f"Unique source proteins: {filtered_sequences['Protein_ID'].nunique():,}")
+    print(f"Unique protein-sequence pairs: {len(pairs):,}")
+
     output_path = IEDB_DIR / "wrangled_IEDB.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     filtered_sequences.to_csv(output_path, index=False)

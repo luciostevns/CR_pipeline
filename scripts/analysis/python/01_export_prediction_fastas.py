@@ -1,4 +1,7 @@
+"""Export prediction inputs from matched proteins and retrieve IEDB sources from UniProt."""
+
 import time
+import warnings
 from io import StringIO
 
 import pandas as pd
@@ -20,6 +23,7 @@ PATHOGEN_FASTA_BATCH_SIZE = 500
 
 
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Load the pipeline match table and protein sequences as text."""
     match_file = MATCHING_DIR / "iedb_match_regions_long.csv"
     protein_sequences_file = PROTEOMES_DIR / "protein_sequences.csv"
 
@@ -30,11 +34,11 @@ def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
     return match_df, protein_sequences
 
 
-def prepare_pathogen_exports(
-    match_df: pd.DataFrame,
-    protein_sequences: pd.DataFrame,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    match_cols = {"Pathogen_Protein_ID", "Pathogen_Organism"}
+def validate_export_inputs(
+    match_df: pd.DataFrame, protein_sequences: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Check required columns and return copies with normalized bacterial protein IDs."""
+    match_cols = {"IEDB_Protein_ID", "Pathogen_Protein_ID", "Pathogen_Organism"}
     sequence_cols = {"Protein_ID", "Sequence", "Annotation"}
 
     for name, df, required in [
@@ -63,64 +67,79 @@ def prepare_pathogen_exports(
             f"Duplicate examples: {', '.join(examples)}"
         )
 
+    return match_df, protein_sequences
+
+
+def prepare_pathogen_exports(
+    match_df: pd.DataFrame,
+    protein_sequences: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Prepare NetSurfP inputs by protein and DeepLocPro inputs by protein and Gram class.
+
+    The optional Gram lookup limits DeepLocPro exports to mapped organisms.
+    The manifest links each GP or GN prediction ID to its protein and Gram class.
+    """
+    match_df, protein_sequences = validate_export_inputs(match_df, protein_sequences)
     matched_ids = match_df[["Protein_ID"]].drop_duplicates()
-    netsurfp = matched_ids.merge(
+    netsurfp_inputs = matched_ids.merge(
         protein_sequences[["Protein_ID", "Sequence", "Annotation"]],
         on="Protein_ID",
         how="left",
         validate="one_to_one",
         indicator=True,
     )
-    missing_sequences = netsurfp.loc[netsurfp["_merge"].eq("left_only"), "Protein_ID"]
+    missing_sequences = netsurfp_inputs.loc[netsurfp_inputs["_merge"].eq("left_only"), "Protein_ID"]
     if not missing_sequences.empty:
         raise ValueError(
             "Matched proteins missing from protein_sequences.csv: "
             + ", ".join(missing_sequences.head(10))
         )
-    netsurfp = netsurfp.drop(columns="_merge")
-    blank_sequences = netsurfp["Sequence"].isna() | netsurfp["Sequence"].astype(str).str.strip().eq(
-        ""
-    )
+    netsurfp_inputs = netsurfp_inputs.drop(columns="_merge")
+    blank_sequences = netsurfp_inputs["Sequence"].isna() | netsurfp_inputs["Sequence"].astype(
+        str
+    ).str.strip().eq("")
     if blank_sequences.any():
         raise ValueError(
             "Matched proteins with missing sequences: "
-            + ", ".join(netsurfp.loc[blank_sequences, "Protein_ID"].head(10))
+            + ", ".join(netsurfp_inputs.loc[blank_sequences, "Protein_ID"].head(10))
         )
 
     gram_membership = match_df[["Protein_ID", "Pathogen_Organism"]].drop_duplicates()
     gram_membership["Gram_status"] = get_gram_status(gram_membership["Pathogen_Organism"])
     gram_membership = gram_membership[["Protein_ID", "Gram_status"]].dropna().drop_duplicates()
 
-    deeploc = gram_membership.merge(
-        netsurfp,
+    deeplocpro_inputs = gram_membership.merge(
+        netsurfp_inputs,
         on="Protein_ID",
         how="left",
         validate="many_to_one",
     )
-    suffix = deeploc["Gram_status"].map({"positive": "GP", "negative": "GN"})
-    deeploc["Prediction_ID"] = deeploc["Protein_ID"] + "_" + suffix
-    manifest = deeploc[["Prediction_ID", "Protein_ID", "Gram_status"]].copy()
+    suffix = deeplocpro_inputs["Gram_status"].map({"positive": "GP", "negative": "GN"})
+    deeplocpro_inputs["Prediction_ID"] = deeplocpro_inputs["Protein_ID"] + "_" + suffix
+    prediction_manifest = deeplocpro_inputs[["Prediction_ID", "Protein_ID", "Gram_status"]].copy()
 
-    cross_gram = gram_membership.groupby("Protein_ID")["Gram_status"].nunique().gt(1).sum()
-    print(f"Unique matched pathogen proteins for NetSurfP: {len(netsurfp):,}")
-    print("DeepLoc protein/Gram-status inputs:")
+    cross_gram_count = gram_membership.groupby("Protein_ID")["Gram_status"].nunique().gt(1).sum()
+    print(f"Unique matched pathogen proteins for NetSurfP: {len(netsurfp_inputs):,}")
+    print("DeepLocPro inputs by Gram status:")
     print(gram_membership["Gram_status"].value_counts().to_string())
-    print(f"Proteins represented in both Gram classes: {cross_gram:,}")
+    print(f"Proteins represented in both Gram classes: {cross_gram_count:,}")
 
-    return netsurfp, deeploc, manifest
+    return netsurfp_inputs, deeplocpro_inputs, prediction_manifest
 
 
 def export_fasta_batches(
     df: pd.DataFrame, prefix: str, id_column: str, batch_size: int = PATHOGEN_FASTA_BATCH_SIZE
 ) -> None:
-    n_total = len(df)
-    n_batches = (n_total + batch_size - 1) // batch_size
+    """Write numbered FASTA batches and flag older batches left outside this run."""
+    previous = set(PREDICTIONS_DIR.glob(f"{prefix}_part_*.fasta"))
+    total_records = len(df)
+    batch_count = (total_records + batch_size - 1) // batch_size
 
-    print(f"\nExporting {prefix}: {n_total} proteins in {n_batches} batch(es)")
+    print(f"{prefix}: {total_records:,} records in {batch_count:,} batches")
 
-    for batch_idx in range(n_batches):
+    for batch_idx in range(batch_count):
         start = batch_idx * batch_size
-        end = min(start + batch_size, n_total)
+        end = min(start + batch_size, total_records)
         batch_df = df.iloc[start:end]
 
         batch_file = PREDICTIONS_DIR / f"{prefix}_part_{batch_idx + 1:03d}.fasta"
@@ -140,33 +159,39 @@ def export_fasta_batches(
                 )
                 SeqIO.write(record, out, "fasta")
 
-        print(f"Saved {prefix} FASTA batch {batch_idx + 1}/{n_batches}: {batch_file}")
+        previous.discard(batch_file)
+
+    if previous:
+        names = ", ".join(sorted(path.name for path in previous))
+        warnings.warn(f"Older batches left unchanged. Exclude from this run: {names}", stacklevel=2)
 
 
 def export_pathogen_fastas(
-    netsurfp: pd.DataFrame,
-    deeploc: pd.DataFrame,
+    netsurfp_inputs: pd.DataFrame,
+    deeplocpro_inputs: pd.DataFrame,
 ) -> None:
+    """Write NetSurfP batches and separate DeepLocPro batches for each Gram class."""
     export_fasta_batches(
-        netsurfp,
+        netsurfp_inputs,
         prefix="matched_pathogen_proteins_netsurfp",
         id_column="Protein_ID",
     )
 
     export_fasta_batches(
-        deeploc[deeploc["Gram_status"].eq("positive")],
+        deeplocpro_inputs[deeplocpro_inputs["Gram_status"].eq("positive")],
         prefix="matched_pathogen_proteins_deeploc_gram_positive",
         id_column="Prediction_ID",
     )
 
     export_fasta_batches(
-        deeploc[deeploc["Gram_status"].eq("negative")],
+        deeplocpro_inputs[deeplocpro_inputs["Gram_status"].eq("negative")],
         prefix="matched_pathogen_proteins_deeploc_gram_negative",
         id_column="Prediction_ID",
     )
 
 
 def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
+    """Fetch each distinct source ID on every run and report unresolved IDs."""
     iedb_fasta_out = PREDICTIONS_DIR / "matched_iedb_source_proteins.fasta"
     unresolved_out = REPORTS_DIR / "unresolved_iedb_protein_ids.csv"
 
@@ -174,7 +199,7 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
 
     matched_iedb_ids = match_df["IEDB_Protein_ID"].map(clean_id).dropna().unique().tolist()
 
-    print(f"Unique matched IEDB source protein IDs: {len(matched_iedb_ids)}")
+    print(f"Unique matched IEDB source protein IDs: {len(matched_iedb_ids):,}")
 
     resolved = 0
     unresolved = []
@@ -197,33 +222,33 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
             time.sleep(0.2)
 
     print(f"Saved IEDB source protein FASTA to: {iedb_fasta_out}")
-    print(f"Resolved IEDB source proteins: {resolved}")
-    print(f"Unresolved IEDB source proteins: {len(unresolved)}")
+    print(f"Resolved IEDB source proteins: {resolved:,}")
+    print(f"Unresolved IEDB source proteins: {len(unresolved):,}")
 
-    if unresolved:
-        unresolved_out.parent.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame(unresolved).to_csv(unresolved_out, index=False)
-        print(f"Saved unresolved IDs to: {unresolved_out}")
+    unresolved_out.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(unresolved, columns=["IEDB_Protein_ID"]).to_csv(unresolved_out, index=False)
+    print(f"Saved unresolved IDs report: {unresolved_out}")
 
 
 def main() -> None:
-    PREDICTIONS_DIR.mkdir(parents=True, exist_ok=True)
+    """Prepare prediction files and the optional DeepLocPro manifest."""
     match_df, protein_sequences = load_input_data()
-    netsurfp, deeploc, manifest = prepare_pathogen_exports(
+    netsurfp_inputs, deeplocpro_inputs, prediction_manifest = prepare_pathogen_exports(
         match_df=match_df,
         protein_sequences=protein_sequences,
     )
-    export_pathogen_fastas(netsurfp, deeploc)
+    PREDICTIONS_DIR.mkdir(parents=True, exist_ok=True)
+    export_pathogen_fastas(netsurfp_inputs, deeplocpro_inputs)
     manifest_out = PREDICTIONS_DIR / "pathogen_deeploc_prediction_manifest.csv"
-    if not manifest.empty:
-        manifest.to_csv(manifest_out, index=False)
-        print(f"Saved DeepLoc prediction manifest to: {manifest_out}")
+    if not prediction_manifest.empty:
+        prediction_manifest.to_csv(manifest_out, index=False)
+        print(f"Saved DeepLocPro prediction manifest to: {manifest_out}")
     else:
-        print("No Gram-specific exports. Any older DeepLoc files are unchanged.")
+        print("No Gram-specific exports. Any older DeepLocPro files are unchanged.")
 
     export_iedb_source_fastas(match_df)
 
-    print("Done.")
+    print(f"Prediction inputs directory: {PREDICTIONS_DIR}")
 
 
 if __name__ == "__main__":

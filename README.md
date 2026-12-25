@@ -34,7 +34,7 @@ For an optional terminal coverage summary, run `python -m pytest --cov` from the
 
 ### Script names
 
-The two-digit prefixes in `scripts/pipeline/` give the reading order. Steps 01 and 02 are independent. Standalone Python analyses live in `scripts/analysis/python/` and use descriptive filenames without numbers.
+The two-digit prefixes in `scripts/pipeline/` give the reading order. Steps 01 and 02 are independent. The core pipeline ends at step 05. In `scripts/analysis/python/`, the prediction and annotation workflow starts again at 01. Standalone analyses have unnumbered filenames.
 
 ### Project layout
 
@@ -84,6 +84,10 @@ python scripts/pipeline/05_find_exact_matches.py
 
 **IEDB filtering.** The first script selects records labelled `Occurrence of autoimmune disease` and deduplicates them by protein ID, sequence and modified residues. It removes modified epitopes, applies the length limits and removes sequences fully contained in a longer epitope from the same protein. Each row in `data/intermediate/iedb/wrangled_IEDB.csv` retains a full epitope. Multiple assays can collapse into one record.
 
+**Required offline metadata for step 02.** Restore the archived CSV in `data/external/uniprot/2026-12-23/` before running step 02. The folder is Git-ignored. The CSV is a copy of the previous `pathogenic_bacteria_proteome.csv`, archived on that date. Its original UniProt release and retrieval date are unknown. Sixteen strain fields are blank. Keep an independent backup of the folder.
+
+Step 02 reads the saved names and strain fields by proteome ID. It stops before writing either output if the snapshot is missing, contains blank or duplicate IDs, or lacks a required ID. There is no network fallback. For a different snapshot, update `PROTEOME_SNAPSHOT` in `paths.py`.
+
 **Bacterial proteins.** Step 02 joins the UniProt and NCBI exports by assembly accession and writes `data/intermediate/proteomes/pathogenic_bacteria_proteome.csv` and `data/intermediate/proteomes/proteome_ids.csv`. Step 03 downloads the selected proteomes from UniProt. Check `results/reports/proteome_download_report.csv` before processing `data/raw/uniprot/all_proteomes.fasta`.
 
 Step 04 separates protein sequences from their occurrences. The search uses `data/intermediate/proteomes/protein_sequences.csv` once per protein ID. The pipeline then uses `data/intermediate/proteomes/protein_occurrences.csv` to recover the organisms and strains associated with each hit.
@@ -107,16 +111,16 @@ A match ID groups the same sequence at the same coordinates in both proteins. Se
 ## 2. Add localization, accessibility and protein annotations
 
 ```bash
-python scripts/pipeline/06_export_prediction_fastas.py
+python scripts/analysis/python/01_export_prediction_fastas.py
 ```
 
-**Optional local lookup.** Steps 06 and 07 share `data/external/gram_status.csv`. Git ignores this dataset-specific file. Its headers are `Pathogen_Organism,Gram_status`. Use a unique name per row and either `positive` or `negative`. The table is incomplete and its contents have not been independently verified.
+**Optional local lookup.** Analysis steps 01 and 02 share `data/external/gram_status.csv`. Git ignores this dataset-specific file. Its headers are `Pathogen_Organism,Gram_status`. Use a unique name per row and either `positive` or `negative`. The table is incomplete and its contents have not been independently verified.
 
-Missing entries trigger a warning. Affected rows retain blank pathogen localization. If the file is absent or nothing matches, step 06 leaves any existing Gram-specific files untouched and step 07 ignores them. Other inputs are still required. Use the same lookup for both steps. When using a partial file, only the current manifest identifies the included records.
+Missing entries trigger a warning. Affected rows retain blank pathogen localization. If the file is absent or nothing matches, analysis step 01 leaves any existing Gram-specific files untouched and analysis step 02 ignores them. Other inputs are still required. Use the same lookup for both steps. When using a partial file, only the current manifest identifies the included records.
 
-Step 06 retrieves full-length IEDB source proteins and exports matched bacterial proteins in batches. Check `results/reports/unresolved_iedb_protein_ids.csv` for retrieval failures. Keep the FASTA identifiers and `data/intermediate/predictions/pathogen_deeploc_prediction_manifest.csv` so predictions can be linked back to the correct proteins and Gram groups.
+Analysis step 01 retrieves full-length IEDB source proteins on every run and exports matched bacterial proteins in batches. Exclude any older batches listed in warnings. The script leaves these files in place. Check `results/reports/unresolved_iedb_protein_ids.csv` for retrieval failures. A header-only report means no unresolved IDs in the latest completed export. Keep the FASTA identifiers and `data/intermediate/predictions/pathogen_deeploc_prediction_manifest.csv` so predictions can be linked back to the correct proteins and Gram groups.
 
-**Run the predictors externally before step 07.** Use NetSurfP for residue-level RSA, DeepLoc for human protein localization and DeepLocPro for bacterial localization. The bacterial DeepLocPro files apply only to mapped entries. Save the prediction tables using these names, replacing each asterisk with a batch identifier.
+**Run the predictors externally before analysis step 02.** Use NetSurfP for residue-level RSA, DeepLoc for human protein localization and DeepLocPro for bacterial localization. The bacterial DeepLocPro files apply only to mapped entries. Save the prediction tables using these names, replacing each asterisk with a batch identifier.
 
 | Input | Expected prediction files |
 | --- | --- |
@@ -125,17 +129,17 @@ Step 06 retrieves full-length IEDB source proteins and exports matched bacterial
 | Bacterial DeepLocPro batches | `data/external/deeploc/deeplocpro_prediction_*.csv` |
 
 ```bash
-python scripts/pipeline/07_add_prediction_metadata.py
-python scripts/pipeline/08_annotate_matched_proteins.py
+python scripts/analysis/python/02_add_prediction_metadata.py
+python scripts/analysis/python/03_annotate_matched_proteins.py
 ```
 
-Step 07 adds predicted localization and summarizes RSA over matched regions in `data/intermediate/matching/iedb_match_regions_long_metadata.csv`. Review the prediction coverage diagnostics before interpreting missing values. The annotation script uses an occurrence-level UniParc-to-UniProtKB lookup and writes `data/processed/iedb_match_regions_long_metadata_annotated.csv`.
+Analysis step 02 adds predicted localization and summarizes RSA over matched regions in `data/intermediate/matching/iedb_match_regions_long_metadata.csv`. Review the prediction coverage diagnostics before interpreting missing values. Analysis step 03 uses an occurrence-level UniParc-to-UniProtKB lookup and writes `data/processed/iedb_match_regions_long_metadata_annotated.csv`.
 
 ## 3. Additional analyses
 
 ### Whole-protein similarity
 
-After step 06, run `python scripts/analysis/python/global_alignment.py`. This analysis can run independently of the external predictions. It globally aligns full-length protein pairs and calculates percent identity as 100 times the number of identical aligned residues divided by the alignment length, including gaps.
+After analysis step 01, run `python scripts/analysis/python/global_alignment.py`. This analysis can run independently of the external predictions. It globally aligns full-length protein pairs and calculates percent identity as 100 times the number of identical aligned residues divided by the alignment length, including gaps.
 
 Use `results/tables/global_alignment_summary.csv` and `results/figures/main/Figure_4.png` to assess whether a local peptide match occurs within broadly similar proteins.
 
