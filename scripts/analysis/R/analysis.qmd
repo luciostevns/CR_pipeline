@@ -1,0 +1,42 @@
+---
+title: "Cross-reactivity analysis"
+format:
+  html:
+    toc: true
+    code-fold: true
+---
+
+## Data preparation
+
+```{r}
+#| label: setup
+#| message: false
+setup_file <- if (file.exists("R/setup.R")) "R/setup.R" else "scripts/analysis/R/R/setup.R"
+source(setup_file, local = TRUE)
+source(file.path(analysis_dir, "R", "plotting.R"), local = TRUE)
+histone_filter_audit
+```
+
+## Main figures
+
+{{< include sections/_fig03_epitope_distribution.qmd >}}
+
+{{< include sections/_fig05_localization_rsa.qmd >}}
+
+{{< include sections/_fig06_crossreactivity_heatmap.qmd >}}
+
+## Supplementary figures
+
+{{< include sections/_figS1_species_protein_content.qmd >}}
+
+{{< include sections/_figS2_epitope_distribution.qmd >}}
+
+{{< include sections/_figS3_epitope_length.qmd >}}
+
+{{< include sections/_figS7_tissue_specificity.qmd >}}
+
+## Session information
+
+```{r}
+sessionInfo()
+```

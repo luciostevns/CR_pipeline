@@ -1,0 +1,59 @@
+### Figure S3. Epitope length and match count
+
+We counted distinct positional matches for each assay and epitope length,
+including assays with zero matches. Each grey point represents one epitope
+in this dataset. Horizontal jitter helps separate overlapping points.
+Teal points show the mean at each length. The red line shows the fitted
+linear regression across individual observations.
+
+```{r}
+#| label: figure-s3
+match_counts <- match_data |>
+  mutate(epitope_length = str_length(IEDB_Epitope_Sequence)) |>
+  summarise(n_matches = n_distinct(Match_ID), .by = c(Assay_ID, epitope_length))
+
+epitope_summary <- iedb_data |>
+  distinct(Assay_ID, epitope_length = str_length(Sequence)) |>
+  left_join(match_counts, by = c("Assay_ID", "epitope_length")) |>
+  mutate(n_matches = coalesce(n_matches, 0L))
+
+length_model <- lm(n_matches ~ epitope_length, data = epitope_summary)
+model_summary <- summary(length_model)
+model_label <- sprintf(
+  "Slope = %.3f\nR² = %.3f\np = %.3g",
+  coef(length_model)[2],
+  model_summary$r.squared,
+  coef(model_summary)["epitope_length", "Pr(>|t|)"]
+)
+
+figs3 <- ggplot(epitope_summary, aes(epitope_length, n_matches)) +
+  geom_point(
+    aes(colour = "Individual epitopes"),
+    position = position_jitter(width = 0.15, height = 0, seed = 42),
+    alpha = 0.3
+  ) +
+  geom_smooth(
+    aes(colour = "Linear regression"),
+    method = "lm", formula = y ~ x, se = FALSE
+  ) +
+  stat_summary(
+    aes(colour = "Mean at each length"),
+    fun = mean, geom = "point", size = 2.5
+  ) +
+  annotate("text", x = Inf, y = Inf, label = model_label, hjust = 1.1, vjust = 1.2) +
+  scale_colour_manual(
+    name = NULL,
+    values = c(
+      "Individual epitopes" = "grey50",
+      "Mean at each length" = "#2A788E",
+      "Linear regression" = "red"
+    )
+  ) +
+  scale_x_continuous(breaks = scales::breaks_width(1)) +
+  labs(x = "Epitope length (amino acids)", y = "Number of matches per epitope") +
+  theme_classic() +
+  theme(legend.position = "top")
+figs3
+
+save_figure(figs3, "Figure_S3.png", 180, 100, path_supplementary)
+```

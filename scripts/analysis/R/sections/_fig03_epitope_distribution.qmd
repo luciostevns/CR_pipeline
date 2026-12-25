@@ -1,0 +1,67 @@
+### Figure 3. Matched epitopes by source protein and disease
+
+Each bar shows the number of distinct positional matches for one IEDB assay on a
+log1p scale. Each panel groups assays by epitope source protein and disease.
+Panels are ordered from most to fewest distinct matches. A match shared by
+several assays counts once in each assay's bar and only once in the panel total.
+This analysis excludes histone-derived epitopes.
+
+```{r}
+#| label: figure-03
+panel_totals <- assay_support |>
+  summarise(
+    n_panel_matches = n_distinct(Match_ID),
+    .by = c(Epitope_Source, Disease)
+  )
+
+# assay_support already contains one row per distinct match within each assay.
+assay_summary <- assay_support |>
+  count(Assay_ID, Epitope_Source, Disease, name = "n_assay_matches") |>
+  left_join(panel_totals, by = c("Epitope_Source", "Disease")) |>
+  mutate(
+    panel_label = str_glue("{Epitope_Source} ({Disease})"),
+    panel_label = fct_reorder(panel_label, n_panel_matches, .desc = TRUE)
+  )
+
+fig3 <- ggplot(
+  assay_summary,
+  aes(
+    x = n_assay_matches,
+    y = reorder(as.character(Assay_ID), n_assay_matches),
+    fill = Epitope_Source
+  )
+) +
+  geom_col() +
+  facet_grid(
+    panel_label ~ .,
+    scales = "free_y",
+    space = "free_y"
+  ) +
+  scale_fill_discrete(guide = "none") +
+  scale_x_continuous(
+    trans = "log1p",
+    breaks = c(0, 1, 10, 100, 1000)
+  ) +
+  labs(
+    x = "Number of unique matches (log1p)",
+    y = "IEDB assays"
+  ) +
+  theme_minimal() +
+  theme(
+    strip.text.y = element_text(angle = 0, size = 7),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    panel.spacing = unit(0.2, "lines"),
+    panel.grid = element_blank(),
+    axis.line.x = element_line(color = "black"),
+    panel.border = element_rect(
+      color = "black",
+      fill = NA,
+      linewidth = 0.5
+    )
+  )
+
+fig3
+
+save_figure(fig3, "Figure_3.png", 190, 180)
+```

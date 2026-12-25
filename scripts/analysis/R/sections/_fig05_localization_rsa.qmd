@@ -1,0 +1,84 @@
+### Figure 5. Subcellular localization and relative solvent accessibility
+
+Panel A shows the number of distinct positional matches for each IEDB assay
+within each predicted bacterial protein location. An assay can appear in more
+than one location. Panel B shows one point per assay, relating its match count
+to the mean relative solvent accessibility (RSA) of the matched bacterial
+peptides. Red outlines identify assays associated with selected IEDB source
+proteins with high match counts. Both panels use a logarithmic y-axis.
+
+```{r}
+#| label: figure-05
+location_summary <- localization_matches |>
+  filter(!is.na(pathogen_prot_location)) |>
+  summarise(
+    n_matches = n_distinct(Match_ID),
+    .by = c(Assay_ID, IEDB_Protein_ID, Epitope_Source, Disease, pathogen_prot_location)
+  ) |>
+  # Preserve the row order used to assign the published jitter offsets.
+  arrange(Assay_ID, IEDB_Protein_ID, Epitope_Source, Disease, pathogen_prot_location)
+
+# Repeated proteome occurrences of a match should contribute only once per assay.
+rsa_summary <- localization_matches |>
+  filter(between(rsa_pathogen_peptide_mean, 0, 1)) |>
+  distinct(
+    Assay_ID, IEDB_Protein_ID, Epitope_Source, Disease,
+    Match_ID, rsa_pathogen_peptide_mean
+  ) |>
+  summarise(
+    n_matches = n_distinct(Match_ID),
+    mean_rsa = mean(rsa_pathogen_peptide_mean),
+    .by = c(Assay_ID, IEDB_Protein_ID, Epitope_Source, Disease)
+  ) |>
+  arrange(Assay_ID, IEDB_Protein_ID, Epitope_Source, Disease)
+
+match_count_label <- "Number of unique matches (log10 scale)"
+fig5_theme <- theme_analysis +
+  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5))
+
+# Keep all rows in both layers so each outline follows its jittered point.
+jitter_position <- position_jitter(width = 0.25, height = 0, seed = 123)
+p_location <- ggplot(
+  location_summary,
+  aes(x = pathogen_prot_location, y = n_matches, color = pathogen_prot_location)
+) +
+  geom_point(position = jitter_position, size = 1.8, alpha = 0.5) +
+  geom_point(
+    position = jitter_position,
+    shape = 21,
+    fill = NA,
+    color = ifelse(
+      location_summary$IEDB_Protein_ID %in% high_match_iedb_ids,
+      "red", "transparent"
+    ),
+    size = 1.9,
+    stroke = 0.5,
+    show.legend = FALSE
+  ) +
+  scale_y_log10() +
+  guides(color = "none") +
+  labs(title = "A.", x = "Pathogen protein location", y = match_count_label) +
+  fig5_theme +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+p_rsa <- ggplot(rsa_summary, aes(x = mean_rsa, y = n_matches)) +
+  geom_point(color = "#2A788E", size = 1.8, alpha = 0.6) +
+  geom_point(
+    data = filter(rsa_summary, IEDB_Protein_ID %in% high_match_iedb_ids),
+    shape = 21,
+    fill = NA,
+    color = "red",
+    size = 1.9,
+    stroke = 0.5,
+    show.legend = FALSE
+  ) +
+  scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_y_log10() +
+  labs(title = "B.", x = "Mean matched-peptide RSA", y = match_count_label) +
+  fig5_theme
+
+fig5 <- p_location + p_rsa
+fig5
+
+save_figure(fig5, "Figure_5.png", 200, 100)
+```

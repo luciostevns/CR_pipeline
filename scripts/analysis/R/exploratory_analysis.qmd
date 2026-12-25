@@ -1,0 +1,145 @@
+---
+title: "Exploratory cross-reactivity analyses"
+format:
+  html:
+    toc: true
+    code-fold: true
+---
+
+## Data preparation
+
+```{r}
+#| label: setup
+#| message: false
+setup_file <- if (file.exists("R/setup.R")) "R/setup.R" else "scripts/analysis/R/R/setup.R"
+source(setup_file, local = TRUE)
+histone_filter_audit
+```
+
+We compare five selected source proteins with the remaining non-histone
+proteins. Group membership uses IEDB protein IDs so changes in source names
+do not affect the comparison.
+
+```{r}
+#| label: exploratory-helpers
+protein_group <- function(id) {
+  if_else(id %in% selected_protein_ids, "Selected five proteins", "Other non-histone proteins")
+}
+
+group_stats <- function(data, value, digits) {
+  data |>
+    summarise(
+      n_source_proteins = n(),
+      mean = mean({{ value }}),
+      sd = sd({{ value }}),
+      minimum = min({{ value }}),
+      q1 = quantile({{ value }}, 0.25),
+      median = median({{ value }}),
+      q3 = quantile({{ value }}, 0.75),
+      maximum = max({{ value }}),
+      .by = protein_group
+    ) |>
+    mutate(across(where(is.double), ~ round(.x, digits))) |>
+    arrange(protein_group)
+}
+```
+
+## Assay support and species diversity
+
+For each protein outside the selected five, we count each core match once
+per assay. A match supported by two assays contributes twice.
+
+```{r}
+#| label: assay-support
+non_histone_assay_matches |>
+  filter(!is.na(IEDB_Protein_ID), !IEDB_Protein_ID %in% selected_protein_ids) |>
+  distinct(IEDB_Protein_ID, Assay_ID, Match_ID) |>
+  count(IEDB_Protein_ID) |>
+  pull(n) |>
+  summary()
+```
+
+For each of the five selected proteins, we count distinct bacterial species
+across all supporting assays.
+
+```{r}
+#| label: species-diversity
+non_histone_assay_matches |>
+  filter(IEDB_Protein_ID %in% selected_protein_ids, !is.na(Pathogen_Organism)) |>
+  summarise(n_species = n_distinct(Pathogen_Organism), .by = IEDB_Protein_ID) |>
+  pull(n_species) |>
+  summary()
+```
+
+## Cytoplasmic localization by source group
+
+For each protein, we calculate the percentage of distinct matches with a
+known location that have a cytoplasmic annotation. Each protein contributes
+one percentage to its group summary.
+
+```{r}
+#| label: cytoplasmic-localization
+cytoplasmic_pct_by_source <- localization_matches |>
+  filter(!str_detect(Epitope_Source, histone_pattern), !is.na(pathogen_prot_location)) |>
+  summarise(
+    n_matches_with_location = n_distinct(Match_ID),
+    n_cytoplasmic_matches = n_distinct(
+      Match_ID[str_to_lower(pathogen_prot_location) == "cytoplasmic"]
+    ),
+    pct_cytoplasmic = 100 * n_cytoplasmic_matches / n_matches_with_location,
+    .by = IEDB_Protein_ID
+  ) |>
+  mutate(protein_group = protein_group(IEDB_Protein_ID))
+
+group_stats(cytoplasmic_pct_by_source, pct_cytoplasmic, digits = 2)
+```
+
+## Tissue specificity by source group
+
+The first table reports Human Protein Atlas coverage. The second summarizes
+one validated tissue Tau score per protein with an available score.
+
+```{r}
+#| label: tissue-specificity
+source(file.path(analysis_dir, "R", "tissue_specificity.R"), local = TRUE)
+
+tau_group_data <- hpa_results |>
+  distinct(IEDB_Protein_ID, tau_tissue) |>
+  mutate(protein_group = protein_group(IEDB_Protein_ID))
+
+tau_group_data |>
+  summarise(
+    n_source_proteins = n(),
+    n_with_tau = sum(!is.na(tau_tissue)),
+    n_without_tau = sum(is.na(tau_tissue)),
+    .by = protein_group
+  ) |>
+  arrange(protein_group)
+
+tau_group_data |>
+  filter(!is.na(tau_tissue)) |>
+  group_stats(tau_tissue, digits = 3)
+```
+
+## Histone filtering diagnostics
+
+We list distinct histone source and pathogen annotation combinations before
+filtering, then count the remaining rows per assay.
+
+```{r}
+#| label: histone-diagnostics
+match_data |>
+  filter(str_detect(Epitope_Source, histone_pattern)) |>
+  distinct(Epitope_Source, Pathogen_Annotation, Pathogen_Protein_ID)
+
+match_data_filtered |>
+  filter(str_detect(Epitope_Source, histone_pattern)) |>
+  count(Assay_ID)
+```
+
+## Session information
+
+```{r}
+#| label: session-info
+sessionInfo()
+```

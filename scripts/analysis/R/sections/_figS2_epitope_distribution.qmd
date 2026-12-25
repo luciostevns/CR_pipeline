@@ -1,0 +1,46 @@
+### Figure S2. Epitope counts by source protein
+
+We counted each distinct protein ID and peptide sequence pair once in the
+prepared IEDB dataset, including histone-derived epitopes. Panel A shows the
+15 source proteins with the most epitopes and the diseases recorded for them.
+Panel B shows the distribution of epitope counts across all named source proteins.
+
+```{r}
+#| label: figure-s2
+# The Python preparation step retains one row per protein ID and sequence.
+source_summary <- iedb_data |>
+  filter(!is.na(Protein_source), Protein_source != "") |>
+  summarise(
+    n_epitopes = n(),
+    diseases = str_c(sort(unique(na_if(Disease, ""))), collapse = ", "),
+    .by = Protein_source
+  ) |>
+  mutate(
+    source_label = if_else(
+      diseases == "", Protein_source, str_c(Protein_source, "\n(", diseases, ")")
+    )
+  )
+
+top_sources <- source_summary |>
+  slice_max(n_epitopes, n = 15, with_ties = FALSE) |>
+  ggplot(aes(x = reorder(source_label, n_epitopes), y = n_epitopes)) +
+  geom_col(fill = "steelblue", color = "black") +
+  coord_flip() +
+  labs(x = "Epitope source protein", y = "Number of unique epitopes") +
+  theme_analysis
+
+epitope_distribution <- ggplot(source_summary, aes(x = n_epitopes)) +
+  geom_histogram(binwidth = 5, boundary = 0, fill = "steelblue", color = "black") +
+  labs(
+    x = "Number of unique epitopes per source protein",
+    y = "Number of source proteins"
+  ) +
+  theme_analysis
+
+figs2 <- top_sources + epitope_distribution +
+  plot_layout(widths = c(1.4, 1)) +
+  plot_annotation(tag_levels = "A")
+figs2
+
+save_figure(figs2, "Figure_S2.png", 300, 160, path_supplementary)
+```

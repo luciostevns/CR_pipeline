@@ -1,0 +1,52 @@
+### Figure 6. Matches by epitope source protein and pathogen species
+
+Each column represents an IEDB epitope source protein. Each row represents a
+bacterial species, grouped by genus. Cell colour shows the number of distinct
+positional matches for that protein and species. White cells indicate no
+observed matches. The heatmap excludes the eight source proteins highlighted
+in Figure 5 to show the distribution of matches among the remaining proteins.
+
+```{r}
+#| label: figure-06
+# Exclude the selected high-match IEDB proteins from this heatmap.
+heatmap_data <- match_data_filtered |>
+  filter(
+    !IEDB_Protein_ID %in% high_match_iedb_ids,
+    !is.na(Pathogen_Organism),
+    !is.na(Epitope_Source)
+  ) |>
+  summarise(
+    n_matches = n_distinct(Match_ID),
+    .by = c(Pathogen_Organism, Epitope_Source)
+  ) |>
+  # Preserve the original group order before reversing the species levels.
+  arrange(Pathogen_Organism, Epitope_Source) |>
+  mutate(
+    genus = word(Pathogen_Organism, 1),
+    species = str_remove(Pathogen_Organism, "^[^ ]+ "),
+    species = fct_rev(species)
+  )
+
+fig6 <- ggplot(heatmap_data, aes(x = Epitope_Source, y = species, fill = n_matches)) +
+  geom_tile(color = "grey80", linewidth = 0.4) +
+  scale_fill_viridis_c(name = "Number of unique core matches", option = "D") +
+  scale_x_discrete(labels = function(x) str_wrap(x, width = 30)) +
+  facet_grid(genus ~ ., scales = "free_y", space = "free_y") +
+  labs(x = "Epitope source", y = NULL) +
+  theme_light(base_size = 7) +
+  theme(
+    axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, size = 7),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    strip.text.y = element_text(angle = 0, hjust = 0, face = "bold"),
+    panel.spacing = unit(0.3, "lines"),
+    panel.grid.major.x = element_line(color = "black"),
+    panel.grid.major.y = element_line(color = "grey90"),
+    panel.grid.minor = element_blank(),
+    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.8)
+  )
+
+fig6
+
+save_figure(fig6, "Figure_6.png", 240, 150)
+```

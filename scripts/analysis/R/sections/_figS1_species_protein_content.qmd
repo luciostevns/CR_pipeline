@@ -1,0 +1,63 @@
+### Figure S1. Total amino acid content by species
+
+We summed protein lengths across all included proteomes for each species.
+A protein present in multiple proteomes contributes once per occurrence.
+
+```{r}
+#| label: figure-s1
+protein_lengths <- read_csv(
+  file.path(path_intermediate, "proteomes", "protein_sequences.csv"),
+  col_select = c(Protein_ID, Sequence),
+  show_col_types = FALSE
+) |>
+  transmute(
+    Protein_ID = str_trim(str_to_upper(Protein_ID)),
+    protein_length = str_length(Sequence)
+  )
+
+species_aa_summary <- read_csv(
+  file.path(path_intermediate, "proteomes", "protein_occurrences.csv"),
+  col_select = c(Protein_ID, Proteome_ID, Genus_species),
+  show_col_types = FALSE
+) |>
+  transmute(
+    Protein_ID = str_trim(str_to_upper(Protein_ID)),
+    Proteome_ID = na_if(str_trim(as.character(Proteome_ID)), ""),
+    species = Genus_species
+  ) |>
+  left_join(protein_lengths, by = "Protein_ID") |>
+  filter(!is.na(species), species != "", !is.na(protein_length)) |>
+  summarise(
+    total_aa = sum(protein_length),
+    n_proteomes = n_distinct(Proteome_ID),
+    .by = species
+  )
+
+aa_distribution <- ggplot(species_aa_summary, aes(x = total_aa)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "black") +
+  scale_x_log10(labels = scales::label_number(scale = 1e-6, accuracy = 0.1)) +
+  labs(
+    x = "Total amino acids per species (millions, log10 scale)",
+    y = "Number of species"
+  ) +
+  theme_analysis
+
+top_species <- species_aa_summary |>
+  slice_max(total_aa, n = 15, with_ties = FALSE) |>
+  ggplot(aes(x = reorder(species, total_aa), y = total_aa, fill = n_proteomes)) +
+  geom_col() +
+  scale_y_continuous(labels = scales::label_number(scale = 1e-6)) +
+  scale_fill_viridis_c(option = "D") +
+  coord_flip() +
+  labs(
+    x = "Organism",
+    y = "Total amino acids (millions)",
+    fill = "Number of proteomes"
+  ) +
+  theme_analysis
+
+figs1 <- aa_distribution + top_species + plot_annotation(tag_levels = "A")
+figs1
+
+save_figure(figs1, "Figure_S1.png", 300, 160, path_supplementary)
+```

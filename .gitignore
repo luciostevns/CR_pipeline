@@ -33,6 +33,9 @@ scripts/python/8_Epitope_clustering.py
 
 # R files
 .Rhistory
+/scripts/analysis/R/.quarto/
+/scripts/analysis/R/*.html
+/scripts/analysis/R/*_files/
 
 # Archived data
 /maybe_redundant_files/

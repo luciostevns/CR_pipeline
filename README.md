@@ -38,7 +38,7 @@ The two-digit prefixes in `scripts/pipeline/` give the reading order. Steps 01 a
 
 ### Project layout
 
-All paths below are relative to the repository root. Python directory definitions live in [paths.py](src/crossreactivity/paths.py). The shared identifier helper `clean_id()` lives in [utils.py](src/crossreactivity/utils.py). The [Quarto document](scripts/analysis/R/analyse_2_0.qmd) locates the project from the working directory. Open it within the project tree.
+All paths below are relative to the repository root. Python directory definitions live in [paths.py](src/crossreactivity/paths.py). The shared identifier helper `clean_id()` lives in [utils.py](src/crossreactivity/utils.py). Both Quarto reports use [setup.R](scripts/analysis/R/R/setup.R) to locate the repository from the working directory.
 
 | Directory | Contents |
 |---|---|
@@ -145,7 +145,20 @@ Use `results/tables/global_alignment_summary.csv` and `results/figures/main/Figu
 
 ### Paper figures
 
-The [Quarto analysis](scripts/analysis/R/analyse_2_0.qmd) saves Figures 3, 5, 6, S1, S2, S3 and S7. The global alignment script saves Figure 4.
+The [manuscript report](scripts/analysis/R/analysis.qmd) assembles the seven figure sections in `scripts/analysis/R/sections/`. The [exploratory report](scripts/analysis/R/exploratory_analysis.qmd) runs independently. Both use the shared R scripts in `scripts/analysis/R/R/`.
+
+Both reports require R, Quarto, `knitr`, `rmarkdown`, `tidyverse` and `httr2`. The manuscript also uses `patchwork`, `ggrepel` and `scales`.
+
+Run either command from the repository root, or open the corresponding document in RStudio and select Render.
+
+```bash
+quarto render scripts/analysis/R/analysis.qmd
+quarto render scripts/analysis/R/exploratory_analysis.qmd
+```
+
+The manuscript render replaces Figures 3, 5, 6, S1, S2, S3 and S7 under `results/figures/`. Only Figure S1 loads the protein sequence and occurrence tables. Both reports query the Human Protein Atlas for tissue specificity using `httr2`. Failed queries produce missing scores. Check the reported gaps before interpreting S7 or the exploratory tissue summaries.
+
+The global alignment script saves Figure 4.
 
 Run `python scripts/analysis/python/protein_localization.py` to generate Figures S4–S6 from the same protein counts. The script reads `data/external/background_predictions/background_predictions.csv` alongside the annotated table. Preserve that external file separately.
 

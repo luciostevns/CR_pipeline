@@ -1,0 +1,46 @@
+### Figure S7. Tissue specificity of matched IEDB source proteins
+
+Each point shows a matched IEDB source protein's RNA tissue-specificity Tau
+score from the Human Protein Atlas and its number of distinct core matches.
+We excluded histone-derived proteins and omitted proteins without a validated
+Tau score from the plot.
+
+```{r}
+#| label: figure-s7
+source(file.path(analysis_dir, "R", "tissue_specificity.R"), local = TRUE)
+
+missing_scores <- hpa_results |>
+  filter(is.na(tau_tissue)) |>
+  select(Epitope_Source, IEDB_Protein_ID)
+
+figs7_data <- hpa_results |>
+  filter(!is.na(tau_tissue))
+
+cat(sprintf("Tissue Tau scores available for %d of %d proteins.\n",
+            n_distinct(figs7_data$IEDB_Protein_ID), n_distinct(hpa_results$IEDB_Protein_ID)))
+if (nrow(missing_scores) > 0) print(missing_scores, n = Inf)
+
+figs7 <- ggplot(figs7_data, aes(tau_tissue, n_matches)) +
+  geom_point(size = 3, alpha = 0.8) +
+  ggrepel::geom_text_repel(
+    aes(label = Epitope_Source),
+    size = 2.7,
+    box.padding = 0.4,
+    point.padding = 0.3,
+    min.segment.length = 0,
+    max.overlaps = Inf,
+    seed = 123
+  ) +
+  scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_y_log10(labels = scales::label_comma()) +
+  labs(
+    x = "RNA tissue specificity (Tau score)",
+    y = "Number of unique core matches (log10 scale)"
+  ) +
+  theme_minimal(base_size = 9) +
+  theme(panel.grid.minor = element_blank())
+
+figs7
+
+save_figure(figs7, "Figure_S7.png", 180, 100, path_supplementary)
+```
