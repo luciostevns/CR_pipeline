@@ -11,7 +11,7 @@ from crossreactivity.paths import (
     PROTEOMES_DIR,
     REPORTS_DIR,
 )
-from crossreactivity.utils import get_gram_status
+from crossreactivity.utils import clean_id, get_gram_status, require_columns
 
 
 def read_netsurfp_file(path) -> pd.DataFrame:
@@ -51,22 +51,12 @@ def concat_csv_files(files, description: str, *, reader=read_text_csv) -> pd.Dat
     return pd.concat([reader(path) for path in files], ignore_index=True)
 
 
-def normalize_ids(values: pd.Series) -> pd.Series:
-    """Normalize join keys without converting missing IDs to text."""
-    return values.astype("string").str.strip().str.upper()
-
-
 def prepare_manifest(manifest: pd.DataFrame) -> None:
     """Normalize the newly loaded manifest in place and check its join keys."""
-    required_manifest_cols = {"Prediction_ID", "Protein_ID", "Gram_status"}
-    missing_manifest_cols = required_manifest_cols - set(manifest.columns)
-    if missing_manifest_cols:
-        raise ValueError(
-            "DeepLoc manifest is missing columns: " + ", ".join(sorted(missing_manifest_cols))
-        )
+    require_columns(manifest, {"Prediction_ID", "Protein_ID", "Gram_status"}, "DeepLoc manifest")
 
-    manifest["Prediction_ID_clean"] = normalize_ids(manifest["Prediction_ID"])
-    manifest["Protein_ID_clean"] = normalize_ids(manifest["Protein_ID"])
+    manifest["Prediction_ID_clean"] = clean_id(manifest["Prediction_ID"])
+    manifest["Protein_ID_clean"] = clean_id(manifest["Protein_ID"])
     manifest["Gram_status"] = manifest["Gram_status"].astype("string").str.strip().str.lower()
 
     manifest_keys = ["Protein_ID_clean", "Gram_status"]
@@ -87,9 +77,9 @@ def load_prediction_inputs():
 
     match_df["Gram_status"] = get_gram_status(match_df["Pathogen_Organism"])
     for column in ("Pathogen_Protein_ID", "IEDB_Protein_ID"):
-        match_df[f"{column}_clean"] = normalize_ids(match_df[column])
+        match_df[f"{column}_clean"] = clean_id(match_df[column])
     for table in (protein_sequences, iedb_data):
-        table["Protein_ID_clean"] = normalize_ids(table["Protein_ID"])
+        table["Protein_ID_clean"] = clean_id(table["Protein_ID"])
     for table in (match_df, iedb_data):
         table["Assay_ID"] = table["Assay_ID"].astype("string").str.strip()
 
@@ -126,28 +116,19 @@ def load_prediction_inputs():
         deeploc_pathogen = pd.DataFrame(columns=["ACC", "Localization"])
 
     prepare_manifest(deeploc_manifest)
-    deeploc_pathogen["Prediction_ID_clean"] = normalize_ids(deeploc_pathogen["ACC"])
+    deeploc_pathogen["Prediction_ID_clean"] = clean_id(deeploc_pathogen["ACC"])
 
     # Each predictor formats the original FASTA identifier differently.
-    netsurfp_iedb["Protein_ID_clean"] = (
-        netsurfp_iedb["id"]
-        .astype("string")
-        .str.extract(r">(?:sp|tr)_([^_]+)_", expand=False)
-        .str.upper()
+    netsurfp_iedb["Protein_ID_clean"] = clean_id(
+        netsurfp_iedb["id"].astype("string").str.extract(r">(?:sp|tr)_([^_]+)_", expand=False)
     )
 
-    netsurfp_pathogen["Protein_ID_clean"] = (
-        netsurfp_pathogen["id"]
-        .astype(str)
-        .str.extract(r"^>?([A-Za-z0-9]+)", expand=False)
-        .str.upper()
+    netsurfp_pathogen["Protein_ID_clean"] = clean_id(
+        netsurfp_pathogen["id"].astype(str).str.extract(r"^>?([A-Za-z0-9]+)", expand=False)
     )
 
-    deeploc_iedb["Protein_ID_clean"] = (
-        deeploc_iedb["Protein_ID"]
-        .astype(str)
-        .str.extract(r"(?:sp|tr)_([^_]+)_", expand=False)
-        .str.upper()
+    deeploc_iedb["Protein_ID_clean"] = clean_id(
+        deeploc_iedb["Protein_ID"].astype(str).str.extract(r"(?:sp|tr)_([^_]+)_", expand=False)
     )
 
     return (

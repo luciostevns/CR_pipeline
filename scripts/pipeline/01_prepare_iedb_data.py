@@ -4,6 +4,7 @@ import pandas as pd
 
 from crossreactivity.config import config
 from crossreactivity.paths import IEDB_DIR, IEDB_RAW_DIR
+from crossreactivity.utils import require_columns
 
 
 def standardize_iedb_columns(df: pd.DataFrame) -> pd.DataFrame:
@@ -32,9 +33,8 @@ def standardize_iedb_columns(df: pd.DataFrame) -> pd.DataFrame:
         "Disease_info",
         "Modified_residues",
     }
-    missing = [name for name, alias in rename_dict.items() if alias in required and name not in df]
-    if missing:
-        raise ValueError(f"Missing required IEDB columns: {', '.join(missing)}")
+    required_names = [name for name, alias in rename_dict.items() if alias in required]
+    require_columns(df, required_names, "IEDB export")
 
     return df.rename(columns=rename_dict).filter(items=list(rename_dict.values()))
 

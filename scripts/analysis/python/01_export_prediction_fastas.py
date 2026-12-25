@@ -17,7 +17,7 @@ from crossreactivity.paths import (
     REPORTS_DIR,
 )
 from crossreactivity.uniprot import fetch_uniprot_fasta
-from crossreactivity.utils import clean_id, get_gram_status
+from crossreactivity.utils import clean_id, get_gram_status, require_columns
 
 PATHOGEN_FASTA_BATCH_SIZE = 500
 
@@ -38,21 +38,19 @@ def validate_export_inputs(
     match_df: pd.DataFrame, protein_sequences: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Check required columns and return copies with normalized bacterial protein IDs."""
-    match_cols = {"IEDB_Protein_ID", "Pathogen_Protein_ID", "Pathogen_Organism"}
-    sequence_cols = {"Protein_ID", "Sequence", "Annotation"}
-
-    for name, df, required in [
-        ("iedb_match_regions_long.csv", match_df, match_cols),
-        ("protein_sequences.csv", protein_sequences, sequence_cols),
-    ]:
-        missing = required - set(df.columns)
-        if missing:
-            raise ValueError(f"{name} is missing columns: {sorted(missing)}")
+    require_columns(
+        match_df,
+        {"IEDB_Protein_ID", "Pathogen_Protein_ID", "Pathogen_Organism"},
+        "iedb_match_regions_long.csv",
+    )
+    require_columns(
+        protein_sequences, {"Protein_ID", "Sequence", "Annotation"}, "protein_sequences.csv"
+    )
 
     match_df = match_df.copy()
     protein_sequences = protein_sequences.copy()
-    match_df["Protein_ID"] = match_df["Pathogen_Protein_ID"].map(clean_id)
-    protein_sequences["Protein_ID"] = protein_sequences["Protein_ID"].map(clean_id)
+    match_df["Protein_ID"] = clean_id(match_df["Pathogen_Protein_ID"])
+    protein_sequences["Protein_ID"] = clean_id(protein_sequences["Protein_ID"])
 
     if match_df["Protein_ID"].isna().any():
         raise ValueError("Matched pathogen rows contain missing Protein_IDs.")
@@ -197,7 +195,7 @@ def export_iedb_source_fastas(match_df: pd.DataFrame) -> None:
 
     print("Preparing matched IEDB source proteins...")
 
-    matched_iedb_ids = match_df["IEDB_Protein_ID"].map(clean_id).dropna().unique().tolist()
+    matched_iedb_ids = clean_id(match_df["IEDB_Protein_ID"]).dropna().unique().tolist()
 
     print(f"Unique matched IEDB source protein IDs: {len(matched_iedb_ids):,}")
 

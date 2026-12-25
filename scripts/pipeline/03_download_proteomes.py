@@ -6,11 +6,10 @@ from tempfile import TemporaryDirectory
 
 import pandas as pd
 import requests
-from requests.adapters import HTTPAdapter
 from tqdm import tqdm
-from urllib3.util.retry import Retry
 
 from crossreactivity.paths import PROTEOMES_DIR, REPORTS_DIR, UNIPROT_RAW_DIR
+from crossreactivity.uniprot import make_uniprot_session
 
 UNIPROTKB_SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"
 UNIPARC_SEARCH_URL = "https://rest.uniprot.org/uniparc/search"
@@ -25,29 +24,6 @@ def load_proteome_ids() -> list[str]:
     proteome_ids = proteome_ids[proteome_ids != ""]
 
     return proteome_ids.drop_duplicates().tolist()
-
-
-def make_session() -> requests.Session:
-    """Create a session with retries for transient request failures."""
-    session = requests.Session()
-
-    retry = Retry(
-        total=5,
-        connect=5,
-        read=5,
-        backoff_factor=2,
-        status_forcelist=[429, 500, 502, 503, 504],
-        allowed_methods=["GET"],
-        raise_on_status=False,
-    )
-
-    adapter = HTTPAdapter(max_retries=retry)
-    session.mount("https://", adapter)
-    session.mount("http://", adapter)
-
-    session.headers.update({"User-Agent": "crossreactivity-proteome-download/1.0"})
-
-    return session
 
 
 def validate_and_count_fasta_records(text: str) -> int:
@@ -183,7 +159,10 @@ def write_fasta_pages(
 def download_proteomes(proteome_ids: list[str], staged_file: Path) -> pd.DataFrame:
     """Write successful downloads to a temporary FASTA and report every attempt."""
     report_rows = []
-    with make_session() as session, staged_file.open("w", encoding="utf-8") as out:
+    with (
+        make_uniprot_session(user_agent="crossreactivity-proteome-download/1.0") as session,
+        staged_file.open("w", encoding="utf-8") as out,
+    ):
         for proteome_id in tqdm(proteome_ids, desc="Downloading proteomes", unit="proteome"):
             pages, metadata = fetch_proteome_fasta(session, proteome_id)
             if metadata["final_status"] == "success":

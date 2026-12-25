@@ -68,11 +68,6 @@ def test_netsurfp_rejects_ambiguous_headers(prediction_metadata, tmp_path, heade
         prediction_metadata["read_netsurfp_file"](path)
 
 
-def test_normalize_ids_preserves_missing_values(prediction_metadata):
-    result = prediction_metadata["normalize_ids"](pd.Series([" 00a ", None, pd.NA]))
-    pd.testing.assert_series_equal(result, pd.Series(["00A", pd.NA, pd.NA], dtype="string"))
-
-
 def test_manifest_checks_normalized_keys(prediction_metadata):
     manifest = pd.DataFrame(
         {

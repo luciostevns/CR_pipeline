@@ -147,6 +147,6 @@ Use `results/tables/global_alignment_summary.csv` and `results/figures/main/Figu
 
 The [Quarto analysis](scripts/analysis/R/analyse_2_0.qmd) saves Figures 3, 5, 6, S1, S2, S3 and S7. The global alignment script saves Figure 4.
 
-Both [localization](scripts/analysis/python/protein_localization.py) (S4 and S5) and [composition](scripts/analysis/python/compositional_analysis.py) (S6) read `data/external/background_predictions/background_predictions.csv` alongside the annotated table. Preserve that external file separately.
+Run `python scripts/analysis/python/protein_localization.py` to generate Figures S4–S6 from the same protein counts. The script reads `data/external/background_predictions/background_predictions.csv` alongside the annotated table. Preserve that external file separately.
 
 The previous README described analyses that no longer have scripts in this checkout. See the README at commit `37dae8d` for those historical notes.

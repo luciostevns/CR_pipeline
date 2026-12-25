@@ -1,62 +1,33 @@
+"""Shared UniProt HTTP configuration and FASTA retrieval."""
+
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 
-def extract_genus_species(scientific_name):
-    """
-    Extract genus/species as the first two words of the scientific name.
-    """
-    if not scientific_name or not str(scientific_name).strip():
-        return None
+def make_uniprot_session(*, user_agent: str, accept: str | None = None) -> requests.Session:
+    """Create a session that retries temporary UniProt API failures."""
+    session = requests.Session()
 
-    parts = str(scientific_name).strip().split()
+    retry = Retry(
+        total=5,
+        connect=5,
+        read=5,
+        backoff_factor=2,
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["GET"],
+        respect_retry_after_header=True,
+        raise_on_status=False,
+    )
 
-    if len(parts) >= 2:
-        return " ".join(parts[:2])
-    elif len(parts) == 1:
-        return parts[0]
-    else:
-        return None
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
 
-
-def fetch_proteome_metadata(proteome_id, session=None, timeout=30):
-    """
-    Fetch proteome-level metadata from UniProt REST.
-
-    Returns a dict with:
-    - Proteome_ID
-    - Scientific_name
-    - Genus_species
-    - Strain
-    """
-    if session is None:
-        session = requests.Session()
-
-    url = f"https://rest.uniprot.org/proteomes/{proteome_id}"
-
-    result = {
-        "Proteome_ID": proteome_id,
-        "Scientific_name": None,
-        "Genus_species": None,
-        "Strain": None,
-    }
-
-    try:
-        response = session.get(url, timeout=timeout)
-        response.raise_for_status()
-
-        data = response.json()
-
-        scientific_name = data.get("taxonomy", {}).get("scientificName", None)
-        strain = data.get("strain", None)
-
-        result["Scientific_name"] = scientific_name
-        result["Genus_species"] = extract_genus_species(scientific_name)
-        result["Strain"] = strain
-
-    except Exception as e:
-        print(f"Warning: failed to fetch metadata for {proteome_id}: {e}")
-
-    return result
+    session.headers["User-Agent"] = user_agent
+    if accept is not None:
+        session.headers["Accept"] = accept
+    return session
 
 
 def fetch_uniprot_fasta(protein_id: str, timeout: int = 60) -> str | None:

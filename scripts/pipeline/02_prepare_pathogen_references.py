@@ -6,6 +6,7 @@ An assembly match indicates database membership. It does not establish human pat
 import pandas as pd
 
 from crossreactivity.paths import NCBI_RAW_DIR, PROTEOME_SNAPSHOT, PROTEOMES_DIR, UNIPROT_RAW_DIR
+from crossreactivity.utils import require_columns
 
 
 def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -24,9 +25,7 @@ def load_input_data() -> tuple[pd.DataFrame, pd.DataFrame]:
         (reference_path, referenced_proteome, proteome_columns),
         (other_path, other_proteome, proteome_columns),
     ]:
-        missing = required.difference(table.columns)
-        if missing:
-            raise ValueError(f"{path.name} is missing columns: {', '.join(sorted(missing))}")
+        require_columns(table, required, path.name)
 
     proteome = pd.concat([referenced_proteome, other_proteome], ignore_index=True)
 

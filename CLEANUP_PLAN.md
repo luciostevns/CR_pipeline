@@ -117,8 +117,7 @@ Verified commit `9f3a723`. Ruff passed across 24 files and all 34 tests passed. 
 |---|---|
 | 3, 5, 6, S1, S2, S3, S7 | R/analyse_2_0.qmd |
 | 4 | python/global_alignment.py |
-| S4, S5 | python/protein_localization.py |
-| S6 | python/compositional_analysis.py |
+| S4–S6 | python/protein_localization.py |
 
 **Done when** each publication figure can be traced to its code and documented inputs, with remaining gaps clearly identified.
 
