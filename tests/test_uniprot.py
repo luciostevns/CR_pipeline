@@ -1,6 +1,7 @@
 from unittest.mock import Mock
 
 import pytest
+import requests
 
 from crossreactivity import uniprot
 
@@ -21,11 +22,31 @@ def test_uniprot_session(accept):
 
 
 @pytest.mark.parametrize(
-    "status, text, expected",
-    [(200, ">example\nXYZ", ">example\nXYZ"), (200, "invalid", None), (404, ">example", None)],
+    "status,text,release,error",
+    [
+        (200, ">example", True, None),
+        (200, "invalid", True, ValueError),
+        (404, ">example", True, requests.HTTPError),
+        (206, ">example", True, requests.HTTPError),
+        (200, ">example", False, uniprot.ReleaseError),
+    ],
 )
-def test_text_response(monkeypatch, status, text, expected):
-    get = Mock(return_value=Mock(status_code=status, text=text))
-    monkeypatch.setattr(uniprot.requests, "get", get)
-    assert uniprot.fetch_uniprot_fasta("TEST", timeout=5) == expected
-    assert get.call_args.kwargs["timeout"] == 5
+def test_fasta_without_diagnostics(monkeypatch, status, text, release, error):
+    response = requests.Response()
+    response.status_code = status
+    response._content = text.encode()
+    if release:
+        response.headers.update(
+            {"X-UniProt-Release": "2026_01", "X-UniProt-Release-Date": "01-Jan-2026"}
+        )
+    session = Mock()
+    session.get.return_value = response
+    monkeypatch.setattr(uniprot, "perf_counter", Mock(side_effect=AssertionError))
+    if error:
+        with pytest.raises(error):
+            uniprot.fetch_uniprot_fasta(session, "TEST")
+    else:
+        assert uniprot.fetch_uniprot_fasta(session, "TEST", timeout=5) == text
+        session.get.assert_called_once_with(
+            "https://rest.uniprot.org/uniprotkb/TEST.fasta", params=None, timeout=5
+        )

@@ -5,24 +5,41 @@ match rows can refer to the same occurrence.
 """
 
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 import pandas as pd
 import requests
 from tqdm import tqdm
 
 from crossreactivity.paths import MATCHING_DIR, PROCESSED_DIR
-from crossreactivity.uniprot import make_uniprot_session
+from crossreactivity.uniprot import (
+    UNIPROT_BASE_URL,
+    get_uniprot_response,
+    get_uniprot_stream,
+    make_uniprot_session,
+    result_count,
+)
 from crossreactivity.utils import MISSING_TEXT_VALUES, clean_id, require_columns
 
 INPUT_PATH = MATCHING_DIR / "iedb_match_regions_long_metadata.csv"
 LOOKUP_PATH = MATCHING_DIR / "matched_uniparc_to_uniprotkb_occurrence_lookup.csv"
 OUTPUT_PATH = PROCESSED_DIR / "iedb_match_regions_long_metadata_annotated.csv"
 
-UNIPARC_URL = "https://rest.uniprot.org/uniparc/{protein_id}/databases"
 
 REQUEST_TIMEOUT = 120
-REQUEST_DELAY = 0.2
+REQUEST_DELAY_SECONDS = 0.2
 CHECKPOINT_EVERY = 25
+PAGE_SIZE = 500
+PROTEOME_FIELDS = (
+    "proteomes",
+    "proteome",
+    "proteomeId",
+    "proteomeID",
+    "proteomeIds",
+    "proteomeIDs",
+)
 
 
 KEY_COLS = ["Pathogen_Protein_ID", "Proteome_ID"]
@@ -48,7 +65,7 @@ TERMINAL_STATUSES = {
 ALL_STATUSES = TERMINAL_STATUSES | {"api_error"}
 
 
-def clean_text(value) -> str:
+def clean_text(value: object) -> str:
     """Return a stripped string, or an empty string for missing values."""
     text = "" if pd.isna(value) else str(value).strip()
     return "" if text.casefold() in MISSING_TEXT_VALUES else text
@@ -56,67 +73,70 @@ def clean_text(value) -> str:
 
 def missing_text(series: pd.Series) -> pd.Series:
     """Identify missing values using the same rules as clean_text."""
-    return series.fillna("").astype(str).str.strip().str.casefold().isin(MISSING_TEXT_VALUES)
+    return series.astype("string").fillna("").str.strip().str.casefold().isin(MISSING_TEXT_VALUES)
 
 
-def normalize_name(value) -> str:
+def normalize_name(value: object) -> str:
     """Normalize an organism or annotation name for comparison."""
     return " ".join(clean_text(value).casefold().split())
 
 
-def candidate_organism(candidate: dict) -> str:
-    """Return the scientific name from a UniParc cross-reference."""
-    organism = candidate.get("organism") or {}
-    return clean_text(organism.get("scientificName"))
-
-
 def candidate_proteome_ids(candidate: dict) -> set[str]:
     """Return all proteome IDs exposed by a UniParc cross-reference."""
-    values = []
-
-    for key in ("proteomeId", "proteomeID", "proteomeIds", "proteomeIDs"):
-        value = candidate.get(key)
-
-        if isinstance(value, (list, tuple, set)):
-            values.extend(value)
-        elif value is not None:
-            values.append(value)
-
-    proteome = candidate.get("proteome")
-
-    if isinstance(proteome, dict):
-        values.extend([proteome.get("id"), proteome.get("proteomeId")])
-    elif proteome is not None:
-        values.append(proteome)
-
-    return set(map(clean_id, values)) - {None}
+    # UniParc returns proteomes as a list of {id, component} objects.
+    # Older inputs also use singular fields or lists of plain identifiers.
+    ids = set()
+    for key in PROTEOME_FIELDS:
+        values = candidate.get(key, ())
+        if not isinstance(values, (list, tuple, set)):
+            values = [values]
+        for value in values:
+            fields = (
+                (value.get("id"), value.get("proteomeId")) if isinstance(value, dict) else (value,)
+            )
+            for field in fields:
+                if isinstance(field, str) and (identifier := clean_id(field)):
+                    ids.add(identifier)
+    return ids
 
 
-def same_species(candidate: dict, species: str) -> bool:
-    """Match a species name to a possibly strain-specific organism name."""
-    candidate_name = normalize_name(candidate_organism(candidate))
-    species_name = normalize_name(species)
-
-    if not candidate_name or not species_name:
-        return False
-
-    return candidate_name == species_name or candidate_name.startswith(species_name + " ")
+class Candidate(NamedTuple):
+    accession: str
+    proteomes: set[str]
+    organism: str
+    annotation: str
 
 
-def consensus_annotation(candidates: list[dict]) -> str | None:
-    """Return a protein name only when all available names agree."""
+def prepare_candidates(references: list[dict]) -> list[Candidate]:
+    """Normalize active references once per UniParc ID, retaining their order."""
+    candidates = []
+    for ref in references:
+        if ref.get("active") is not True:
+            continue
+        accession = clean_id(clean_text(ref.get("id")))
+        if not accession:
+            continue
+        organism = ref.get("organism") or {}
+        if not isinstance(organism, dict):
+            raise ValueError("Invalid UniParc organism")
+        candidates.append(
+            Candidate(
+                accession,
+                candidate_proteome_ids(ref),
+                normalize_name(organism.get("scientificName")),
+                clean_text(ref.get("proteinName")),
+            )
+        )
+    return candidates
+
+
+def consensus_annotation(candidates: list[Candidate]) -> str | None:
+    """Preserve the first spelling when all available names agree."""
     annotations = {}
-
     for candidate in candidates:
-        annotation = clean_text(candidate.get("proteinName"))
-
-        if annotation:
-            annotations.setdefault(normalize_name(annotation), annotation)
-
-    if len(annotations) == 1:
-        return next(iter(annotations.values()))
-
-    return None
+        if name := candidate.annotation:
+            annotations.setdefault(normalize_name(name), name)
+    return next(iter(annotations.values())) if len(annotations) == 1 else None
 
 
 def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
@@ -130,9 +150,7 @@ def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
     targets = match_df[TARGET_COLS].copy()
     for column in KEY_COLS:
         targets[column] = clean_id(targets[column])
-    targets = targets.loc[
-        targets["Pathogen_Protein_ID"].str.startswith("UPI", na=False)
-    ].drop_duplicates()
+    targets = targets.loc[targets["Pathogen_Protein_ID"].str.startswith("UPI", na=False)]
 
     missing_proteome = targets["Proteome_ID"].isna()
     if missing_proteome.any():
@@ -157,10 +175,10 @@ def extract_targets(match_df: pd.DataFrame) -> pd.DataFrame:
     if not conflicts.empty:
         raise ValueError(
             "Conflicting occurrence metadata were found for the same "
-            f"Pathogen_Protein_ID + Proteome_ID key. Examples: {conflicts.index.tolist()[:20]}"
+            f"Pathogen_Protein_ID + Proteome_ID key. Examples: {conflicts.index[:20].tolist()}"
         )
 
-    return targets.sort_values(KEY_COLS).drop_duplicates(KEY_COLS, ignore_index=True)
+    return targets.drop_duplicates(KEY_COLS).sort_values(KEY_COLS, ignore_index=True)
 
 
 def fetch_uniprotkb_cross_references(
@@ -168,36 +186,26 @@ def fetch_uniprotkb_cross_references(
     protein_id: str,
 ) -> list[dict]:
     """Retrieve all UniProtKB cross-references for one UniParc ID."""
-    url = UNIPARC_URL.format(protein_id=protein_id)
+    url = f"{UNIPROT_BASE_URL}/uniparc/{protein_id}/databases"
 
-    params = {
-        "dbTypes": "UniProtKB/Swiss-Prot,UniProtKB/TrEMBL",
-        "size": 500,
-    }
-
-    cross_references = []
-
-    while url:
-        response = session.get(url, params=params, timeout=REQUEST_TIMEOUT)
-        response.raise_for_status()
-
-        cross_references.extend(response.json().get("results", []))
-
-        url = response.links.get("next", {}).get("url")
-        params = None
-
-    return cross_references
-
-
-def active_accession_candidates(
-    cross_references: list[dict],
-) -> list[dict]:
-    """Return active cross-references with a usable UniProtKB accession."""
-    return [
-        candidate
-        for candidate in cross_references
-        if (candidate.get("active") is True and clean_text(candidate.get("id")))
-    ]
+    filters = {"dbTypes": "UniProtKB/Swiss-Prot,UniProtKB/TrEMBL"}
+    probe = get_uniprot_response(
+        session, url, {**filters, "size": PAGE_SIZE}, timeout=REQUEST_TIMEOUT
+    )
+    expected = result_count(probe)
+    # Reuse a complete first page. A stream replaces the first page in full.
+    response = probe
+    if expected > PAGE_SIZE or "next" in probe.links:
+        response = get_uniprot_stream(
+            session, f"{url}/stream", filters, probe, timeout=REQUEST_TIMEOUT
+        )
+    payload = response.json()
+    refs = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(refs, list) or not all(isinstance(item, dict) for item in refs):
+        raise ValueError("Invalid UniParc cross-reference results")
+    if len(refs) != expected:
+        raise ValueError(f"Expected {expected} cross-references, got {len(refs)}")
+    return refs
 
 
 def resolution_result(
@@ -214,39 +222,29 @@ def resolution_result(
     }
 
 
-def resolve_for_occurrence(target: pd.Series | dict, cross_references: list[dict]) -> dict:
-    """Use the first matching level: proteome, scientific name, then species.
-
-    An ambiguous accession can still have a consensus annotation.
-    """
-    active_candidates = active_accession_candidates(cross_references)
-    if not active_candidates:
+def resolve_for_occurrence(target: dict, active: list[Candidate]) -> dict:
+    """Prefer proteome, then scientific name, then species. Stop at the first matching level."""
+    if not active:
         return resolution_result("no_active_mapping")
 
-    target_proteome = clean_id(target["Proteome_ID"])
-    target_scientific_name = normalize_name(target["Pathogen_Scientific_name"])
-    target_species = clean_text(target["Pathogen_Organism"])
+    proteome = clean_id(target["Proteome_ID"])
+    scientific = normalize_name(target["Pathogen_Scientific_name"])
+    species = normalize_name(target["Pathogen_Organism"])
 
     method = "exact_proteome"
-    candidates = [
-        candidate
-        for candidate in active_candidates
-        if target_proteome in candidate_proteome_ids(candidate)
-    ]
-    if not candidates and target_scientific_name:
+    candidates = [c for c in active if proteome in c.proteomes]
+    if not candidates and scientific:
         method = "exact_scientific_name"
-        candidates = [
-            candidate
-            for candidate in active_candidates
-            if normalize_name(candidate_organism(candidate)) == target_scientific_name
-        ]
-    if not candidates:
+        candidates = [c for c in active if c.organism == scientific]
+    if not candidates and species:
         method = "unique_species"
-        candidates = [c for c in active_candidates if same_species(c, target_species)]
+        candidates = [
+            c for c in active if c.organism == species or c.organism.startswith(species + " ")
+        ]
     if not candidates:
         return resolution_result("no_occurrence_match")
 
-    accessions = {clean_id(c.get("id")) for c in candidates}
+    accessions = {c.accession for c in candidates}
     unique = len(accessions) == 1
     return resolution_result(
         "resolved_unique" if unique else "ambiguous_multiple",
@@ -290,24 +288,31 @@ def save_checkpoint(existing: pd.DataFrame, new_rows: list[dict]) -> pd.DataFram
         existing = pd.concat([existing, pd.DataFrame(new_rows)], ignore_index=True)
     lookup = format_lookup(existing)
     LOOKUP_PATH.parent.mkdir(parents=True, exist_ok=True)
-    lookup.to_csv(LOOKUP_PATH, index=False)
+    with TemporaryDirectory(dir=LOOKUP_PATH.parent) as tmp:
+        staged = Path(tmp) / LOOKUP_PATH.name
+        lookup.to_csv(staged, index=False)
+        staged.replace(LOOKUP_PATH)
     return lookup
+
+
+def get_pending_targets(targets: pd.DataFrame, lookup: pd.DataFrame) -> pd.DataFrame:
+    """Retry errors and skip completed protein/proteome pairs."""
+    completed = lookup.loc[lookup["Resolution_Status"].isin(TERMINAL_STATUSES), KEY_COLS]
+    keys = pd.MultiIndex.from_frame(targets[KEY_COLS])
+    return targets.loc[~keys.isin(pd.MultiIndex.from_frame(completed))]
 
 
 def retrieve_mappings(targets: pd.DataFrame) -> pd.DataFrame:
     """Skip completed occurrences and checkpoint new results by UniParc ID group."""
     existing = load_existing_lookup()
-    completed = existing["Resolution_Status"].isin(TERMINAL_STATUSES)
-    completed_keys = set(existing.loc[completed, KEY_COLS].itertuples(index=False, name=None))
-    keys = targets[KEY_COLS].itertuples(index=False, name=None)
-    pending = targets.loc[[key not in completed_keys for key in keys]]
+    pending = get_pending_targets(targets, existing)
 
     print(
         f"UniParc occurrences: {len(targets):,} total, {len(targets) - len(pending):,} completed, "
         f"{len(pending):,} pending or retryable"
     )
     if pending.empty:
-        return save_checkpoint(existing, [])
+        return existing if LOOKUP_PATH.exists() else save_checkpoint(existing, [])
 
     new_rows = []
     grouped = pending.groupby("Pathogen_Protein_ID", sort=False, dropna=False)
@@ -319,14 +324,14 @@ def retrieve_mappings(targets: pd.DataFrame) -> pd.DataFrame:
             protein_id = clean_id(protein_id)
             try:
                 references = fetch_uniprotkb_cross_references(session, protein_id)
+                candidates = prepare_candidates(references)
                 failure = None
-            except requests.RequestException as exc:
-                references = []
-                message = clean_text(exc)[:500] or exc.__class__.__name__
+            except (requests.RequestException, ValueError) as exc:
+                message = f"{type(exc).__name__}: {clean_text(exc)}"[:500]
                 failure = resolution_result("api_error", count=pd.NA, error=message)
 
-            for _, target in group.iterrows():
-                result = failure or resolve_for_occurrence(target, references)
+            for target in group.to_dict("records"):
+                result = failure or resolve_for_occurrence(target, candidates)
                 new_rows.append(
                     {
                         "Pathogen_Protein_ID": protein_id,
@@ -338,9 +343,9 @@ def retrieve_mappings(targets: pd.DataFrame) -> pd.DataFrame:
             if index % CHECKPOINT_EVERY == 0:
                 existing = save_checkpoint(existing, new_rows)
                 new_rows = []
-            time.sleep(REQUEST_DELAY)
+            time.sleep(REQUEST_DELAY_SECONDS)
 
-    return save_checkpoint(existing, new_rows)
+    return save_checkpoint(existing, new_rows) if new_rows else existing
 
 
 def add_mappings_to_matches(
@@ -358,10 +363,8 @@ def add_mappings_to_matches(
     retrieved = lookup[KEY_COLS + ["UniProtKB_ID", "Retrieved_Annotation"]].rename(
         columns={"UniProtKB_ID": retrieved_id}
     )
-    join_keys = []
-    for key in KEY_COLS:
-        temp = f"_{key}_key"
-        join_keys.append(temp)
+    join_keys = [f"_{key}_key" for key in KEY_COLS]
+    for key, temp in zip(KEY_COLS, join_keys, strict=True):
         annotated[temp] = clean_id(annotated[key])
         retrieved[temp] = clean_id(retrieved.pop(key))
     annotated = annotated.merge(retrieved, how="left", on=join_keys, validate="many_to_one")
@@ -381,13 +384,13 @@ def add_mappings_to_matches(
         )
 
     fill_id_mask = current.isna() & incoming.notna()
-    annotated.loc[fill_id_mask, "UniProtKB_ID"] = annotated.loc[fill_id_mask, retrieved_id]
+    annotated.loc[fill_id_mask, "UniProtKB_ID"] = annotated[retrieved_id]
 
     annotations = annotated["Retrieved_Annotation"]
     fill_annotation_mask = missing_text(annotated["Pathogen_Annotation"]) & ~missing_text(
         annotations
     )
-    annotated.loc[fill_annotation_mask, "Pathogen_Annotation"] = annotations[fill_annotation_mask]
+    annotated.loc[fill_annotation_mask, "Pathogen_Annotation"] = annotations
 
     # Older tables may include a redundant copy of the canonical protein ID.
     annotated = annotated.drop(
@@ -404,12 +407,6 @@ def add_mappings_to_matches(
     return annotated
 
 
-def print_resolution_summary(lookup: pd.DataFrame) -> None:
-    """Print occurrence-level resolution counts."""
-    print("\nResolution status counts:")
-    print(lookup["Resolution_Status"].value_counts(dropna=False).to_string())
-
-
 def main() -> None:
     print(f"Loading match table: {INPUT_PATH}")
     match_df = pd.read_csv(INPUT_PATH, dtype=str)
@@ -418,7 +415,9 @@ def main() -> None:
     lookup = retrieve_mappings(targets)
 
     print(f"Saved occurrence-level lookup table: {LOOKUP_PATH}")
-    print_resolution_summary(lookup)
+    current = targets[KEY_COLS].merge(lookup, on=KEY_COLS, how="left", validate="one_to_one")
+    print("\nResolution status counts:")
+    print(current["Resolution_Status"].value_counts(dropna=False).to_string())
 
     annotated = add_mappings_to_matches(match_df, lookup)
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)

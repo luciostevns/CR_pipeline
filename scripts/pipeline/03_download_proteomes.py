@@ -6,31 +6,36 @@ import json
 import sqlite3
 import time
 from contextlib import closing
-from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from typing import Any
 
 import pandas as pd
 import requests
 from tqdm import tqdm
 
 from crossreactivity.paths import PROTEOMES_DIR, REPORTS_DIR, UNIPROT_RAW_DIR
-from crossreactivity.uniprot import make_uniprot_session
+from crossreactivity.uniprot import (
+    UNIPROT_BASE_URL,
+    get_uniprot_response,
+    get_uniprot_stream,
+    make_uniprot_session,
+    result_count,
+)
+from crossreactivity.utils import clean_id
 
-UNIPROTKB_SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"
-UNIPARC_SEARCH_URL = "https://rest.uniprot.org/uniparc/search"
+REQUEST_TIMEOUT = 300
+REQUEST_DELAY_SECONDS = 0.2
+
+Release = tuple[str, str]
+DownloadRow = dict[str, Any]
 
 
 def load_proteome_ids() -> list[str]:
-    """Return unique, nonblank IDs in input order."""
-    proteome_ids_path = PROTEOMES_DIR / "proteome_ids.csv"
-
-    proteome_ids = pd.read_csv(proteome_ids_path, dtype=str)["Proteome_ID"].dropna().str.strip()
-
-    proteome_ids = proteome_ids[proteome_ids != ""]
-
-    return proteome_ids.drop_duplicates().tolist()
+    """Return unique, normalized IDs in input order."""
+    ids = pd.read_csv(PROTEOMES_DIR / "proteome_ids.csv", dtype=str)["Proteome_ID"]
+    return clean_id(ids).dropna().drop_duplicates().tolist()
 
 
 def validate_and_count_fasta_records(text: str) -> int:
@@ -52,110 +57,58 @@ def validate_and_count_fasta_records(text: str) -> int:
     return records
 
 
-def validate_response(response: requests.Response, previous_total: int | None) -> int:
-    """Check the HTTP status and return the result total shared by all pages."""
-    if response.status_code != 200:
-        raise ValueError(f"HTTP {response.status_code}")
-
-    total = response.headers.get("X-Total-Results", "")
-    if not total.isdecimal():
-        raise ValueError("Missing or invalid X-Total-Results")
-    expected = int(total)
-    if previous_total is not None and expected != previous_total:
-        raise ValueError("X-Total-Results changed during pagination")
-    return expected
-
-
-class ReleaseError(ValueError):
-    """The release is unknown or changed during a download."""
+def format_proteome_fasta(text: str, proteome_id: str, source: str, expected: int) -> bytes:
+    """Sort and tag validated records within a single proteome."""
+    # Only a '>' at the start of a line begins a record. Descriptions can contain '>'.
+    records = ("\n" + text).split("\n>")[1:]
+    if len(records) != expected:
+        raise ValueError("Invalid FASTA record boundaries")
+    tags = f" PROTEOME={proteome_id} SOURCE_DB={source}"
+    # Preserve proteome input order and make the order within each proteome stable.
+    output = []
+    for record in sorted(records):
+        header, sequence = record.split("\n", 1)
+        output.append(f">{header}{tags}\n{sequence}\n")
+    return "".join(output).encode()
 
 
-def get_page(session, url, params, row):
-    """Retry interrupted bodies that escape the session's HTTP retry policy."""
-    row["status_code"] = None
-    for attempt in range(3):
-        row["requests"] += 1
-        started = perf_counter()
-        try:
-            response = session.get(url, params=params, timeout=300)
-        except (
-            requests.Timeout,
-            requests.ConnectionError,
-            requests.exceptions.ChunkedEncodingError,
-        ) as exc:
-            if attempt == 2 or isinstance(
-                exc, (requests.exceptions.SSLError, requests.exceptions.ProxyError)
-            ):
-                raise
-        else:
-            row["status_code"] = response.status_code
-            row["decoded_bytes"] += len(response.content)
-            retries = getattr(response.raw, "retries", None)
-            row["observed_retries"] += len(getattr(retries, "history", ()))
-            return response
-        finally:
-            row["http_seconds"] += perf_counter() - started
-        row["observed_retries"] += 1
-        time.sleep(2**attempt)
-
-
-def fetch_proteome_fasta(session, row, release):
-    """Check all pages against one release, including empty UniProtKB lookups."""
-    for source, url in (("UniProtKB", UNIPROTKB_SEARCH_URL), ("UniParc", UNIPARC_SEARCH_URL)):
+def fetch_proteome_fasta(
+    session: requests.Session, row: DownloadRow, release: Release | None
+) -> bytes:
+    """Probe the count before streaming, since /stream can omit X-Total-Results."""
+    query = {"query": f"proteome:{row['proteome_id']}", "format": "fasta"}
+    for source in ("UniProtKB", "UniParc"):
         row.update(source_database=source, expected_records=None)
-        params = {"query": f"proteome:{row['proteome_id']}", "format": "fasta", "size": 500}
-        pages = []
-        seen_links = set()
-        while url:
-            response = get_page(session, url, params, row)
-            expected = validate_response(response, row["expected_records"])
-            row["expected_records"] = expected
-            version = response.headers.get("X-UniProt-Release", "").strip()
-            date = response.headers.get("X-UniProt-Release-Date", "").strip()
-            if not version or not date:
-                raise ReleaseError("Missing UniProt release or release date")
-            pinned = release or (row["release"], row["release_date"])
-            if pinned[0] and pinned != (version, date):
-                raise ReleaseError(f"Expected {pinned}, received {(version, date)}")
-            row.update(release=version, release_date=date)
+        base = f"{UNIPROT_BASE_URL}/{source.lower()}"
+        probe = get_uniprot_response(
+            session,
+            f"{base}/search",
+            {**query, "size": 1},
+            timeout=REQUEST_TIMEOUT,
+            row=row,
+            release=release,
+        )
+        release = (row["release"], row["release_date"])
+        expected = row["expected_records"] = result_count(probe)
+        if validate_and_count_fasta_records(probe.text) != min(1, expected):
+            raise ValueError("Unexpected record count in search probe")
+        if not expected:
+            continue
 
-            text = response.text.rstrip()
-            count = validate_and_count_fasta_records(text)
-            if not count and expected:
-                raise ValueError("Unexpected empty FASTA page")
-            if count:
-                pages.append(text)
-                row["n_pages"] += 1
-                row["n_records"] += count
-            url = response.links.get("next", {}).get("url")
-            if url and (url in seen_links or row["n_records"] >= expected):
-                raise ValueError("Repeated or unexpected next page")
-            seen_links.add(url)
-            params = None
-
-        if row["n_records"] != expected:
-            raise ValueError(f"Expected {expected} records, got {row['n_records']}")
-        if pages:
-            return pages
+        response = get_uniprot_stream(
+            session, f"{base}/stream", query, probe, timeout=REQUEST_TIMEOUT, row=row
+        )
+        text = response.text.replace("\r\n", "\n").rstrip()
+        count = row["n_records"] = validate_and_count_fasta_records(text)
+        if count != expected:
+            raise ValueError(f"Expected {expected} records, got {count}")
+        return format_proteome_fasta(text, row["proteome_id"], source, expected)
     raise ValueError("No records in either database")
 
 
-def write_fasta_pages(
-    fasta_pages: list[str],
-    proteome_id: str,
-    source_database: str,
-    output_handle,
-) -> None:
-    """Append the proteome ID and source database to each FASTA header."""
-    for page in fasta_pages:
-        for line in page.splitlines():
-            if line.startswith(">"):
-                output_handle.write(f"{line} PROTEOME={proteome_id} SOURCE_DB={source_database}\n")
-            else:
-                output_handle.write(f"{line}\n")
-
-
-def download_one(session, proteome_id, release):
+def download_one(
+    session: requests.Session, proteome_id: str, release: Release | None
+) -> tuple[DownloadRow, bytes]:
     """Return one complete tagged FASTA and its diagnostics, or a failure row."""
     row = dict(
         proteome_id=proteome_id,
@@ -166,7 +119,6 @@ def download_one(session, proteome_id, release):
         release_date="",
         status_code=None,
         expected_records=None,
-        n_pages=0,
         n_records=0,
         requests=0,
         observed_retries=0,
@@ -179,10 +131,7 @@ def download_one(session, proteome_id, release):
     started = perf_counter()
     fasta = b""
     try:
-        pages = fetch_proteome_fasta(session, row, release)
-        with StringIO() as output:
-            write_fasta_pages(pages, proteome_id, row["source_database"], output)
-            fasta = output.getvalue().encode()
+        fasta = fetch_proteome_fasta(session, row, release)
         row["final_status"] = "success"
     except (requests.RequestException, ValueError) as exc:
         row["error_type"] = type(exc).__name__
@@ -192,15 +141,53 @@ def download_one(session, proteome_id, release):
     return row, fasta
 
 
-def download_proteomes(ids, staged, progress, cache):
+def load_checkpoint(
+    cache: sqlite3.Connection, pid: str, metadata: str, release: Release
+) -> tuple[DownloadRow, bytes]:
+    """Verify the original checkpoint bytes before adapting older report fields."""
+    fasta, digest = cache.execute(
+        "SELECT fasta, digest FROM completed WHERE id=?", (pid,)
+    ).fetchone()
+    if hashlib.sha256(metadata.encode() + fasta).hexdigest() != digest:
+        raise SystemExit(
+            f"Damaged checkpoint for {pid}. Move the checkpoint aside before restarting."
+        )
+    row = json.loads(metadata)
+    if row["proteome_id"] != pid:
+        raise SystemExit(
+            f"Checkpoint ID mismatch for {pid}. Move the checkpoint aside before restarting."
+        )
+    if (row["release"], row["release_date"]) != release:
+        raise SystemExit("Mixed releases in checkpoint. Move it aside before restarting.")
+    row.pop("n_pages", None)
+    row["reused"] = True
+    return row, fasta
+
+
+def save_checkpoint(cache: sqlite3.Connection, row: DownloadRow, fasta: bytes) -> None:
+    """Commit one complete proteome so an interrupted run can resume."""
+    metadata = json.dumps(row)
+    digest = hashlib.sha256(metadata.encode() + fasta).hexdigest()
+    with cache:
+        cache.execute(
+            "INSERT INTO completed VALUES (?, ?, ?, ?)",
+            (row["proteome_id"], metadata, fasta, digest),
+        )
+
+
+def download_proteomes(
+    ids: list[str], staged: Path, progress: Path, cache: sqlite3.Connection
+) -> pd.DataFrame:
     """Commit a complete proteome at a time. Rebuild the output in input order."""
     cache.execute(
         "CREATE TABLE IF NOT EXISTS completed (id TEXT PRIMARY KEY, metadata TEXT, fasta BLOB, digest TEXT)"
     )
     saved = dict(cache.execute("SELECT id, metadata FROM completed"))
+    # Pin the release before fetching any missing IDs, even if they come first.
+    first_saved = next((pid for pid in ids if pid in saved), None)
     release = None
-    if saved:
-        previous = json.loads(next(iter(saved.values())))
+    if first_saved is not None:
+        previous = json.loads(saved[first_saved])
         release = (previous["release"], previous["release_date"])
 
     rows = []
@@ -211,37 +198,14 @@ def download_proteomes(ids, staged, progress, cache):
     ):
         for pid in tqdm(ids, desc="Downloading proteomes", unit="proteome"):
             if pid in saved:
-                row = json.loads(saved[pid])
-                fasta, digest = cache.execute(
-                    "SELECT fasta,digest FROM completed WHERE id=?", (pid,)
-                ).fetchone()
-                if (
-                    hashlib.sha256(saved[pid].encode() + fasta).hexdigest() != digest
-                    or row["proteome_id"] != pid
-                ):
-                    raise SystemExit(
-                        f"Damaged checkpoint for {pid}. Move the checkpoint aside before restarting."
-                    )
-                if (row["release"], row["release_date"]) != release:
-                    raise SystemExit(
-                        "Mixed releases in checkpoint. Move it aside before restarting."
-                    )
-                row["reused"] = True
+                assert release is not None
+                row, fasta = load_checkpoint(cache, pid, saved[pid], release)
             else:
                 row, fasta = download_one(session, pid, release)
                 if fasta:
                     release = (row["release"], row["release_date"])
-                    metadata = json.dumps(row)
-                    with cache:
-                        cache.execute(
-                            "INSERT INTO completed VALUES (?, ?, ?, ?)",
-                            (
-                                pid,
-                                metadata,
-                                fasta,
-                                hashlib.sha256(metadata.encode() + fasta).hexdigest(),
-                            ),
-                        )
+                    save_checkpoint(cache, row, fasta)
+
             if not rows:
                 writer = csv.DictWriter(log, fieldnames=list(row))
                 writer.writeheader()
@@ -254,7 +218,7 @@ def download_proteomes(ids, staged, progress, cache):
                 )
             out.write(fasta)
             if not row["reused"]:
-                time.sleep(0.2)
+                time.sleep(REQUEST_DELAY_SECONDS)
     return pd.DataFrame(rows)
 
 
